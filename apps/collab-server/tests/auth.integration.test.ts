@@ -565,7 +565,8 @@ describe("HTTP security", () => {
       .set("X-Forwarded-For", "192.0.2.2")
       .send({})
       .expect(429)
-      .expect("Retry-After", /^\d+$/);
+      .expect("Retry-After", /^\d+$/)
+      .expect("Access-Control-Expose-Headers", "Retry-After");
     await post("login", instance)
       .send({ email: " unknown-rate@example.invalid ", password })
       .expect(401);

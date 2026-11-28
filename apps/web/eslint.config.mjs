@@ -4,7 +4,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import base from "../../eslint.config.mjs";
 
 export default defineConfig(
-  globalIgnores([".next/**", "out/**", "next-env.d.ts"]),
+  globalIgnores(["public/monaco/**", ".next/**", "out/**", "next-env.d.ts"]),
   base,
   {
     files: ["**/*.{js,mjs,jsx,ts,tsx}"],

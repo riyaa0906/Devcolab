@@ -40,3 +40,6 @@ test-results/
 
 # Prisma generated client
 apps/collab-server/src/generated/
+
+# Local Monaco distribution assets, copied from the pinned dependency
+apps/web/public/monaco/

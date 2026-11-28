@@ -50,3 +50,7 @@ Protected handlers compose a database-backed identity check with review-session 
 The shared HTTP boundary applies the same cookie parsing, Origin checks, CORS and CSRF policy to workspace routes. The core router delegates validation and operations to session, membership, file, comment, history and dashboard modules. Scoped operations acquire a PostgreSQL session lock before reading membership and executing Prisma queries. Dashboard aggregation uses a repeatable-read snapshot and caps recent activity.
 
 Migration `20261128000003_workspace_lifecycle` adds nullable revocation, file archive and comment deletion timestamps. Existing records remain active. It replaces the membership user index with a user and revocation index and adds indexes for session ordering and active-file lookup. Existing foreign keys and revision triggers remain in force. See the [core API](core-api.md) for endpoint contracts, the permissions matrix and editor conflict handling.
+
+## Phase 5 frontend
+
+Next.js client components consume the Express REST contract through a credentialed API client and TanStack Query. A shared provider handles identity, query-cache boundaries and theme preference. The workspace separates local drafts from persisted revision snapshots. Monaco's client-only wrapper loads workers and language assets from the pinned same-origin distribution. The frontend owns presentation and draft state, while authorization and revision correctness remain enforced by Express and PostgreSQL. See the [frontend guide](frontend.md).

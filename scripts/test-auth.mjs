@@ -8,7 +8,7 @@ if (!process.env.DATABASE_URL || !process.env.REDIS_URL) {
   throw new Error("DATABASE_URL and REDIS_URL are required");
 }
 const suite = process.argv[2] ?? "auth";
-if (suite !== "auth" && suite !== "core")
+if (suite !== "auth" && suite !== "core" && suite !== "browser")
   throw new Error("Unknown integration suite");
 const database = `devcolab_auth_test_${randomBytes(8).toString("hex")}`;
 const url = new URL(process.env.DATABASE_URL);
@@ -57,12 +57,14 @@ run("pnpm", ["db:generate"]);
 postgres(`CREATE DATABASE "${database}"`);
 try {
   run("pnpm", ["db:deploy"], { env });
-  if (suite === "core") run("pnpm", ["db:seed"], { env });
-  run(
-    "pnpm",
-    ["--filter", "@devcolab/collab-server", `test:${suite}:integration`],
-    { env },
-  );
+  if (suite !== "auth") run("pnpm", ["db:seed"], { env });
+  if (suite === "browser") run("pnpm", ["exec", "playwright", "test"], { env });
+  else
+    run(
+      "pnpm",
+      ["--filter", "@devcolab/collab-server", `test:${suite}:integration`],
+      { env },
+    );
 } finally {
   postgres(`DROP DATABASE "${database}" WITH (FORCE)`);
 }

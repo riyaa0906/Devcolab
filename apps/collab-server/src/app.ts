@@ -46,6 +46,7 @@ export function createApp(
       origin: (origin, callback) =>
         callback(null, origin !== undefined && settings.origins.has(origin)),
       credentials: true,
+      exposedHeaders: ["Retry-After"],
       methods: ["GET", "HEAD", "POST", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", settings.csrfHeader],
     }),

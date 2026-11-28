@@ -135,3 +135,7 @@ pnpm test:core
 ```
 
 The core integration suite provisions an isolated local PostgreSQL database, applies all migrations, seeds synthetic history, and removes that database and its test-prefixed Redis keys on exit.
+
+## Frontend workspace
+
+Open `http://127.0.0.1:3002` after running `pnpm dev`. DevColab includes account registration, login, a dashboard, and a review workspace with Monaco, immutable revisions, discussions and stored AI review results. See the [frontend guide](docs/frontend.md) for API configuration, browser tests and screenshot capture.

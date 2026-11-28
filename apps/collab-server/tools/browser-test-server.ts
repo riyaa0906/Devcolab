@@ -1,4 +1,4 @@
-import { createApp } from "../src/app.js";
+import { createCollaborationServer } from "../src/realtime/server.js";
 import { readAuthSettings } from "../src/auth/settings.js";
 import { connectionUrl } from "../src/infra/connection-url.js";
 import { createInfrastructure } from "../src/infra/index.js";
@@ -32,25 +32,30 @@ const settings = readAuthSettings({
   AUTH_RATE_LOGIN_LIMIT: "100",
   AUTH_RATE_ACCOUNT_LIMIT: "100",
 });
-const server = createApp(infra, settings, namespace).listen(4000, "127.0.0.1");
+const collab = createCollaborationServer(infra, settings, namespace);
+collab.server.listen(4000, "127.0.0.1");
 for (const signal of ["SIGINT", "SIGTERM"] as const)
-  process.once(signal, () =>
-    server.close(async () => {
-      try {
+  process.once(signal, () => {
+    const janitor = redis.duplicate({ lazyConnect: false });
+    janitor.on("error", () => {});
+    void collab
+      .close()
+      .then(async () => {
         let cursor = "0";
         do {
-          const [next, keys] = await redis.scan(
+          const [next, keys] = await janitor.scan(
             cursor,
             "MATCH",
             `${namespace}:*`,
             "COUNT",
             100,
           );
-          if (keys.length) await redis.del(...keys);
+          if (keys.length) await janitor.del(...keys);
           cursor = next;
         } while (cursor !== "0");
-      } finally {
-        await infra.close();
-      }
-    }),
-  );
+      })
+      .catch(() => {
+        process.exitCode = 1;
+      })
+      .finally(() => janitor.disconnect());
+  });

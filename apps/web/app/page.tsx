@@ -59,13 +59,13 @@ export default function Home() {
                 <GitPullRequest />
                 <span>
                   <strong>Organize a review</strong>
-                  <small>Sessions, files and participants</small>
+                  <small>Sessions, files and online participants</small>
                 </span>
               </div>
               <div>
                 <BookOpen />
                 <span>
-                  <strong>Compare revisions</strong>
+                  <strong>Compare saved revisions</strong>
                   <small>Immutable snapshots and source diffs</small>
                 </span>
               </div>
@@ -111,8 +111,8 @@ export default function Home() {
         <section id="ai" className="landing-section">
           <h2>AI review roadmap</h2>
           <p>
-            Stored review results are available to inspect. Running new AI
-            reviews and live editing are planned.
+            Stored review results are available to inspect. New AI review
+            execution is planned.
           </p>
           <div className="tags">
             {[

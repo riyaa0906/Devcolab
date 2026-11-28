@@ -49,3 +49,5 @@ Express uses the direct socket address and does not trust forwarded headers. Beh
 Run `pnpm test:auth:unit` for password, JWT, refresh format, and configuration tests. With local Compose infrastructure running, `pnpm test:auth` creates a uniquely named test database, applies existing migrations, runs Supertest against real Express, PostgreSQL, and Redis, deletes only test-prefixed Redis keys, and drops that exact database. Test-only authorization routes are mounted only in the test process. Generated test credentials are never written to the development database.
 
 The Phase 5 browser client uses Web Locks to coordinate renewal across tabs and BroadcastChannel to announce login and logout. It rechecks `/auth/me` inside the lock before consuming the refresh cookie. See the [frontend guide](frontend.md) for fallbacks and cache behavior.
+
+Socket.IO uses the same access cookie and session verifier. Long-lived connections expire with the JWT and are checked periodically for external revocation. HTTP logout also invalidates affected sockets across instances. Reconnects obtain renewed cookies through the existing HTTP flow. See [real-time collaboration](realtime.md).

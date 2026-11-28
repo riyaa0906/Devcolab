@@ -15,7 +15,8 @@
     "test:auth:unit": "vitest run tests/auth.unit.test.ts",
     "test:auth:integration": "vitest run tests/auth.integration.test.ts",
     "test:core:unit": "vitest run tests/core.unit.test.ts",
-    "test:core:integration": "vitest run tests/core.integration.test.ts"
+    "test:core:integration": "vitest run tests/core.integration.test.ts",
+    "test:realtime:integration": "vitest run tests/realtime.integration.test.ts"
   },
   "dependencies": {
     "express": "5.3.0",
@@ -28,7 +29,10 @@
     "zod": "4.6.7",
     "cookie-parser": "1.4.7",
     "cors": "2.8.6",
-    "helmet": "8.3.0"
+    "helmet": "8.3.0",
+    "socket.io": "4.8.4",
+    "@socket.io/redis-adapter": "8.3.0",
+    "cookie": "2.0.2"
   },
   "devDependencies": {
     "@devcolab/shared-types": "workspace:*",
@@ -39,6 +43,7 @@
     "@types/cors": "2.8.19",
     "vitest": "5.1.2",
     "supertest": "7.3.2",
-    "@types/supertest": "7.2.1"
+    "@types/supertest": "7.2.1",
+    "socket.io-client": "4.8.4"
   }
 }

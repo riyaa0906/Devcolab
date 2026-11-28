@@ -8,7 +8,12 @@ if (!process.env.DATABASE_URL || !process.env.REDIS_URL) {
   throw new Error("DATABASE_URL and REDIS_URL are required");
 }
 const suite = process.argv[2] ?? "auth";
-if (suite !== "auth" && suite !== "core" && suite !== "browser")
+if (
+  suite !== "auth" &&
+  suite !== "core" &&
+  suite !== "browser" &&
+  suite !== "realtime"
+)
   throw new Error("Unknown integration suite");
 const database = `devcolab_auth_test_${randomBytes(8).toString("hex")}`;
 const url = new URL(process.env.DATABASE_URL);

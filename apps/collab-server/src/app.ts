@@ -1,3 +1,4 @@
+import type { Notifications } from "./realtime/events.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -17,6 +18,7 @@ export function createApp(
   settings: AuthSettings = readAuthSettings(process.env),
   rateNamespace = "devcolab:auth:rate",
   coreSettings = readCoreSettings(process.env),
+  notifications?: Notifications,
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -56,7 +58,14 @@ export function createApp(
   if (database && redis && key) {
     app.use(
       "/api/auth",
-      createAuthRouter(database, redis, settings, key, rateNamespace),
+      createAuthRouter(
+        database,
+        redis,
+        settings,
+        key,
+        rateNamespace,
+        notifications,
+      ),
     );
   } else {
     app.use("/api/auth", () => {
@@ -71,6 +80,7 @@ export function createApp(
       key,
       coreSettings,
       rateNamespace,
+      notifications,
     );
     app.use("/api", (req, res, next) => {
       if (/^\/(?:sessions|dashboard)(?:\/|$)/.test(req.path))

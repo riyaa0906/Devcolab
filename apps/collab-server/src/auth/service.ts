@@ -87,7 +87,7 @@ export function createAuthService(
     },
     async logout(accessToken?: string, refreshToken?: string) {
       const identity = accessToken ? await tokens.verify(accessToken) : null;
-      await sessions.revoke(identity, refreshToken);
+      return sessions.revoke(identity, refreshToken);
     },
     revokeAll: sessions.revokeAll,
   };

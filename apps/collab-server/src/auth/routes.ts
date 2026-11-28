@@ -1,3 +1,4 @@
+import { notify, type Notifications } from "../realtime/events.js";
 import express, { Router, type RequestHandler } from "express";
 import type { Redis } from "ioredis";
 import type { PrismaClient } from "../generated/prisma/client.js";
@@ -20,6 +21,7 @@ export function createAuthRouter(
   settings: AuthSettings,
   key: Uint8Array,
   namespace: string,
+  notifications?: Notifications,
 ) {
   const router = Router();
   const service = createAuthService(db, settings, key);
@@ -84,10 +86,16 @@ export function createAuthRouter(
     sourceLimit("logout", settings.sessionLimit),
     json,
     async (req, res) => {
-      await service.logout(
+      const revoked = await service.logout(
         readCookie(req, accessCookie),
         readCookie(req, refreshCookie),
       );
+      if (revoked.length && notifications)
+        notify(() =>
+          notifications.authentication({
+            sessionIds: revoked.map((x) => x.id),
+          }),
+        );
       cookies.clear(res);
       res.sendStatus(204);
     },
@@ -101,7 +109,13 @@ export function createAuthRouter(
     authenticate,
     async (req, res) => {
       if (!req.auth) throw unauthorized();
-      await service.revokeAll(req.auth.userId);
+      const revoked = await service.revokeAll(req.auth.userId);
+      if (revoked.length && notifications)
+        notify(() =>
+          notifications.authentication({
+            sessionIds: revoked.map((x) => x.id),
+          }),
+        );
       cookies.clear(res);
       res.sendStatus(204);
     },

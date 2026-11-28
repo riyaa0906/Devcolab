@@ -1,6 +1,8 @@
 "use client";
 
 import type {
+  ActivityInput,
+  WorkspaceEvent,
   CodeFileMetadata,
   InlineComment,
   Page,
@@ -23,11 +25,12 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { toast } from "sonner";
 import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { participantColor, useRealtime } from "../lib/realtime";
 import {
   canComment,
   canContribute,
@@ -35,6 +38,7 @@ import {
   finishSave,
   isDirty,
   reconcileDraft,
+  reconcileCommitted,
   saveBody,
   type Draft,
   type FileData,
@@ -116,6 +120,14 @@ export function Workspace({
   const [jump, setJump] = useState<Lines>();
   const [error, setError] = useState<unknown>(null);
   const [historyOffset, setHistoryOffset] = useState(0);
+  const [revoked, setRevoked] = useState(false);
+  const [recoverable, setRecoverable] = useState<string[]>([]);
+  const accessLost = useRef(false);
+  const lastInput = useRef(0);
+  const [remote, setRemote] = useState<Record<string, FileData>>({});
+  const [pointer, setPointer] = useState<
+    Pick<ActivityInput, "cursor" | "selection">
+  >({ cursor: { line: 1, column: 1 } });
   const current = drafts.find((x) => x.file.id === selected);
   const view =
     historical?.fileId === selected ? historical.revision : undefined;
@@ -184,6 +196,132 @@ export function Workspace({
       ),
   });
 
+  function scopedQuery(key: readonly unknown[]) {
+    return (
+      typeof key[0] === "string" &&
+      (key[0] === base || key[0].startsWith(base + "/"))
+    );
+  }
+  function clearAccess() {
+    accessLost.current = true;
+    setRecoverable(drafts.filter(isDirty).map((item) => item.source));
+    setDrafts([]);
+    setRemote({});
+    setHistorical(null);
+    setDiff(null);
+    setConflict(null);
+    setRevoked(true);
+    cache.removeQueries({ queryKey: ["workspace-drafts", auth.user?.id, id] });
+    cache.removeQueries({ predicate: ({ queryKey }) => scopedQuery(queryKey) });
+    void cache.invalidateQueries({ queryKey: ["dashboard"] });
+    void cache.invalidateQueries({ queryKey: ["sessions"] });
+  }
+  function refreshWorkspace(event?: WorkspaceEvent) {
+    if (accessLost.current) return;
+    const belongs = ({ queryKey }: { queryKey: readonly unknown[] }) => {
+      if (!scopedQuery(queryKey)) return false;
+      if (!event) return true;
+      if (event.kind.startsWith("comment:"))
+        return (
+          queryKey[0] === `${base}/files/${event.fileId}` &&
+          queryKey[1] === "comments"
+        );
+      if (event.kind.startsWith("file:"))
+        return (
+          (queryKey[0] === base && queryKey[1] === "files") ||
+          (queryKey[0] === `${base}/files/${event.fileId}` &&
+            queryKey[1] === "revisions")
+        );
+      return queryKey[0] === base;
+    };
+    void cache.invalidateQueries({ predicate: belongs });
+    if (event) {
+      void cache.invalidateQueries({ queryKey: ["dashboard"] });
+      if (!event.fileId)
+        void cache.invalidateQueries({ queryKey: ["sessions"] });
+    }
+    if (event && (!event.fileId || event.kind.startsWith("comment:"))) return;
+    for (const item of drafts.filter(
+      (item) => !event || event.fileId === item.file.id,
+    )) {
+      const id = item.file.id;
+      void auth
+        .api<FileData>(`${base}/files/${id}`)
+        .then((file) => {
+          if (accessLost.current) return;
+          setRemote((previous) => {
+            if (
+              (previous[id]?.currentRevision.version ?? 0) >
+                file.currentRevision.version ||
+              (previous[id]?.archivedAt && !file.archivedAt)
+            )
+              return previous;
+            return { ...previous, [id]: file };
+          });
+          setDrafts((items) =>
+            items.map((item) =>
+              item.file.id === id ? reconcileCommitted(item, file) : item,
+            ),
+          );
+        })
+        .catch(() => {});
+    }
+  }
+  const live = useRealtime(id, {
+    reconcile: refreshWorkspace,
+    revoke: clearAccess,
+  });
+  const { publish } = live;
+  const dirtyCode =
+    !!current && current.source !== current.file.currentRevision.source;
+  const latestVersion = current?.file.currentRevision.version;
+  const archived = !!current?.file.archivedAt;
+  useEffect(() => {
+    if (live.connection !== "Connected" || revoked) return;
+    if (!selected || !latestVersion || view || archived) {
+      publish(null);
+      return;
+    }
+    const editing = dirtyCode && fileWritable;
+    if (dirtyCode && !editing) {
+      publish(null);
+      return;
+    }
+    const send = () => {
+      if (editing && Date.now() - lastInput.current > 12000) {
+        publish(null);
+        return;
+      }
+      publish({
+        fileId: selected,
+        revision: latestVersion,
+        editing,
+        ...(dirtyCode ? { cursor: { line: 1, column: 1 } } : pointer),
+      });
+    };
+    const delay = setTimeout(send, 150);
+    const heartbeat = setInterval(send, 4500);
+    return () => {
+      clearTimeout(delay);
+      clearInterval(heartbeat);
+    };
+    // Publishing targets the current socket through its ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    live.connection,
+    revoked,
+    selected,
+    latestVersion,
+    view,
+    archived,
+    pointer,
+    dirtyCode,
+    fileWritable,
+  ]);
+  useEffect(() => {
+    if (live.connection === "Connected") publish(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, view, archived, live.connection]);
   useEffect(() => {
     cache.setQueryData(
       ["workspace-drafts", auth.user?.id, id],
@@ -219,12 +357,14 @@ export function Workspace({
 
   function activate(fileId: string) {
     setSelected(fileId);
+    setPointer({ cursor: { line: 1, column: 1 } });
     setHistorical(null);
     setJump(undefined);
     setLine({ startLine: 1, endLine: 1 });
     setMobile("editor");
   }
   function openData(file: FileData) {
+    if (accessLost.current) return;
     setDrafts((items) =>
       items.some((x) => x.file.id === file.id)
         ? items
@@ -258,6 +398,7 @@ export function Workspace({
   function updateCurrent(
     update: Partial<Pick<Draft, "source" | "path" | "language">>,
   ) {
+    if (update.source !== undefined) lastInput.current = Date.now();
     setDrafts((items) =>
       items.map((x) => (x.file.id === selected ? { ...x, ...update } : x)),
     );
@@ -384,6 +525,32 @@ export function Workspace({
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  if (
+    revoked ||
+    (session.error instanceof ApiError && session.error.status === 403)
+  ) {
+    return (
+      <div className="center">
+        <div className="notice" role="alert">
+          <h1>Session access revoked</h1>
+          <p className="muted">You do not have access to this action.</p>
+          <div className="actions">
+            {[
+              ...recoverable,
+              ...drafts.filter(isDirty).map((item) => item.source),
+            ].map((source, index) => (
+              <button key={index} onClick={() => exportDraft(source)}>
+                Export local draft
+              </button>
+            ))}
+            <Link className="button" href="/dashboard">
+              Back to dashboard
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (session.isPending)
     return (
       <div className="center">
@@ -507,6 +674,18 @@ export function Workspace({
               jump={jump}
               onChange={(source) => updateCurrent({ source })}
               onSelect={setLine}
+              onActivity={setPointer}
+              remote={
+                dirtyCode || view
+                  ? []
+                  : live.participants.filter(
+                      (person) =>
+                        person.userId !== auth.user?.id &&
+                        person.activity?.fileId === selected &&
+                        person.activity.revision === revision.version &&
+                        !person.activity.editing,
+                    )
+              }
               onSave={doSave}
             />
           </div>
@@ -530,7 +709,7 @@ export function Workspace({
         <span>
           {save.isPending ? "Saving" : dirty ? "Unsaved changes" : "Saved"}
         </span>
-        <span>{list.isFetching ? "Requesting files" : "REST API"}</span>
+        <span>{list.isFetching ? "Requesting files" : live.connection}</span>
       </div>
     </div>
   );
@@ -620,6 +799,66 @@ export function Workspace({
           )}
         </div>
       </div>
+      <div className="live-bar">
+        <span role="status" aria-label="Realtime connection">
+          {live.connection}
+        </span>
+        <span aria-label="Online participants">
+          {live.connection !== "Connected"
+            ? "Presence unavailable"
+            : live.participants.length
+              ? `${live.participants.length} online`
+              : "Loading presence"}
+        </span>
+        {live.participants.map((p) => (
+          <span
+            className={`live-person person-${participantColor(p.userId)}`}
+            key={p.userId}
+          >
+            <span aria-hidden="true" className="presence-dot" />
+            {p.displayName} · {p.role.toLowerCase()}
+          </span>
+        ))}
+        {live.participants
+          .filter(
+            (p) =>
+              p.userId !== auth.user?.id &&
+              p.activity?.fileId === selected &&
+              p.activity.editing,
+          )
+          .map((p) => (
+            <span className="editing-indicator" key={p.userId}>
+              {p.displayName} is editing
+            </span>
+          ))}
+        <button onClick={live.toggle}>
+          {live.enabled ? "Pause live updates" : "Resume live updates"}
+        </button>
+      </div>
+      {current &&
+        remote[selected] &&
+        remote[selected].currentRevision.version >
+          current.file.currentRevision.version &&
+        dirty && (
+          <div className="notice live-new">
+            A newer server revision is available. Your draft is intact.{" "}
+            <button
+              onClick={() =>
+                setConflict({ fileId: selected, server: remote[selected] })
+              }
+            >
+              Compare with server
+            </button>
+          </div>
+        )}
+      {current && dirty && !fileWritable && (
+        <div className="notice">
+          This file is read-only. Your draft is still available.{" "}
+          <button onClick={() => exportDraft(current.source)}>
+            Export local draft
+          </button>
+        </div>
+      )}
       {error !== null && (
         <div className="workspace-error">
           <ErrorState error={error} />

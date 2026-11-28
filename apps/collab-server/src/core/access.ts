@@ -76,8 +76,22 @@ export type Workspace = {
   sessionId: string;
   userId: string;
   owner: boolean;
+  role?: "REVIEWER" | "VIEWER";
   status: "ACTIVE" | "CLOSED" | "ARCHIVED";
 };
+
+export async function lockReviewSession(
+  tx: Prisma.TransactionClient,
+  sessionId: string,
+  mode: "read" | "write" | "lifecycle",
+) {
+  // All workspace operations acquire this lock before reading membership.
+  const lock = mode === "read" ? Prisma.sql`FOR SHARE` : Prisma.sql`FOR UPDATE`;
+  const ids = await tx.$queryRaw<
+    { id: string }[]
+  >`SELECT id FROM "ReviewSession" WHERE id = ${sessionId}::uuid ${lock}`;
+  if (!ids.length) throw forbidden();
+}
 
 export function workspace<T>(
   db: PrismaClient,
@@ -88,13 +102,7 @@ export function workspace<T>(
   run: (scope: Workspace) => Promise<T>,
 ) {
   return transaction(db, async (tx) => {
-    // All workspace operations acquire this lock before reading membership.
-    const lock =
-      mode === "read" ? Prisma.sql`FOR SHARE` : Prisma.sql`FOR UPDATE`;
-    const ids = await tx.$queryRaw<
-      { id: string }[]
-    >`SELECT id FROM "ReviewSession" WHERE id = ${sessionId}::uuid ${lock}`;
-    if (!ids.length) throw forbidden();
+    await lockReviewSession(tx, sessionId, mode);
     const session = await tx.reviewSession.findUniqueOrThrow({
       where: { id: sessionId },
       select: {
@@ -107,6 +115,13 @@ export function workspace<T>(
     if (!permittedReview(owner, session.members[0]?.role, permission))
       throw forbidden();
     if (mode === "write" && session.status !== "ACTIVE") throw lifecycle();
-    return run({ tx, sessionId, userId, owner, status: session.status });
+    return run({
+      tx,
+      sessionId,
+      userId,
+      owner,
+      role: session.members[0]?.role,
+      status: session.status,
+    });
   });
 }

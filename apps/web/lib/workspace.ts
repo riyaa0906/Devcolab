@@ -98,3 +98,17 @@ export function reconcileDraft(local: Draft, latest: FileData): Draft {
         : local.language,
   };
 }
+
+export function reconcileCommitted(local: Draft, latest: FileData): Draft {
+  if (
+    latest.currentRevision.version < local.file.currentRevision.version ||
+    (local.file.archivedAt && !latest.archivedAt)
+  )
+    return local;
+  if (isDirty(local)) {
+    return latest.archivedAt
+      ? { ...local, file: { ...local.file, archivedAt: latest.archivedAt } }
+      : local;
+  }
+  return draft(latest);
+}

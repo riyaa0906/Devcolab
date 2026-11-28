@@ -36,7 +36,11 @@ describe("tokens and configuration", () => {
       sessionId,
       new Date(Date.now() + 60_000),
     );
-    expect(await tokens.verify(token)).toEqual({ userId, sessionId });
+    expect(await tokens.verify(token)).toMatchObject({
+      userId,
+      sessionId,
+      expiresAt: expect.any(Number),
+    });
     expect(await tokens.verify("invalid-token")).toBeNull();
   });
 

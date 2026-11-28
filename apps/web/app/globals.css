@@ -952,3 +952,76 @@ label small,
 .box h2 > svg {
   color: var(--accent);
 }
+.live-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.65rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.live-bar > button {
+  margin-left: auto;
+}
+.live-bar [role="status"] {
+  font-weight: 650;
+}
+.live-person,
+.editing-indicator {
+  padding: 0.2rem 0.45rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+}
+.presence-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--person, #70d6a2);
+}
+.person-0 {
+  --person: #ffac82;
+}
+.person-1 {
+  --person: #9bcaff;
+}
+.person-2 {
+  --person: #e6a9f5;
+}
+.person-3 {
+  --person: #a7e288;
+}
+.person-4 {
+  --person: #ffe082;
+}
+.person-5 {
+  --person: #7de3d7;
+}
+.remote-cursor {
+  font:
+    600 11px/16px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  color: #121722;
+  background: var(--person);
+  border-left: 2px solid #333;
+  padding: 0 4px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.remote-selection {
+  background: color-mix(in srgb, var(--person) 45%, transparent);
+}
+.live-new {
+  border-left: 3px solid var(--accent);
+}
+.editing-indicator {
+  color: var(--accent);
+}
+.workspace-frame {
+  height: calc(100dvh - 252px);
+}

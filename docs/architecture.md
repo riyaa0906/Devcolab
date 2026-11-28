@@ -54,3 +54,7 @@ Migration `20261128000003_workspace_lifecycle` adds nullable revocation, file ar
 ## Phase 5 frontend
 
 Next.js client components consume the Express REST contract through a credentialed API client and TanStack Query. A shared provider handles identity, query-cache boundaries and theme preference. The workspace separates local drafts from persisted revision snapshots. Monaco's client-only wrapper loads workers and language assets from the pinned same-origin distribution. The frontend owns presentation and draft state, while authorization and revision correctness remain enforced by Express and PostgreSQL. See the [frontend guide](frontend.md).
+
+## Phase 6 real-time collaboration
+
+Express and Socket.IO share the collaboration HTTP listener. REST mutations publish ID-only notifications after commit. The Redis adapter forwards notices across instances, and receiving instances recheck room authorization before delivering. Presence aggregates live authorized sockets. The client reconciles REST data through TanStack Query and keeps the local draft separate from saved revisions. See [real-time collaboration](realtime.md).

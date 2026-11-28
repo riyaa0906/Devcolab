@@ -37,7 +37,8 @@
     "test:core": "node scripts/test-auth.mjs core",
     "test:core:unit": "pnpm --filter @devcolab/collab-server test:core:unit",
     "test:web": "pnpm --filter @devcolab/web test",
-    "test:e2e": "node scripts/test-auth.mjs browser"
+    "test:e2e": "node scripts/test-auth.mjs browser",
+    "test:realtime": "node scripts/test-auth.mjs realtime"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

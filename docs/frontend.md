@@ -46,3 +46,7 @@ PLAYWRIGHT_PRODUCTION=1 pnpm test:e2e
 The browser runner applies migrations to a randomly named local database, seeds synthetic review history, starts Express and Next.js on the DevColab ports, and removes the test database and its namespaced Redis keys. Keep ports 3002 and 4000 free. Test results are ignored. Set `DEVCOLAB_SCREENSHOTS=1` for the documented demonstration captures in `docs/screenshots/`. Use synthetic accounts and source only. Chromium is the configured engine.
 
 Drafts are also retained in the current account's in-memory query cache for short client-side back navigation. A full reload or account change clears them. Firefox and WebKit are outside the current browser verification matrix.
+
+## Live workspace
+
+The workspace shows authorized online participants, saved-revision cursors, editing indicators and connection status. On reconnect it reconciles the current REST state without dropping unsaved drafts. See the [real-time guide](realtime.md) for test commands and cross-instance delivery guarantees.

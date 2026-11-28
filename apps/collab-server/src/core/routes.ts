@@ -1,3 +1,8 @@
+import {
+  committedEvent,
+  notify,
+  type Notifications,
+} from "../realtime/events.js";
 import express, { Router, type Request, type RequestHandler } from "express";
 import type { Redis } from "ioredis";
 import { forbidden, unauthorized } from "../auth/errors.js";
@@ -24,6 +29,7 @@ export function coreRoutes(
   key: Uint8Array,
   limits: CoreSettings,
   namespace: string,
+  notifications?: Notifications,
 ) {
   const router = Router();
   const limit = createLimiter(redis, key, 60, namespace);
@@ -69,6 +75,10 @@ export function coreRoutes(
         mode,
         (scope) => operation(scope, req),
       );
+      if (mode !== "read" && notifications) {
+        const event = committedEvent(req, sessionId.data, uid(req), value);
+        if (event) notify(() => notifications.workspace(event));
+      }
       if (status === 204) res.status(204).end();
       else res.status(status).json(value);
     };

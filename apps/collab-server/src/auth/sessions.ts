@@ -98,7 +98,7 @@ export function createSessionStore(db: PrismaClient, refreshSeconds: number) {
         };
       } else {
         const credential = parseRefreshToken(token);
-        if (!credential) return;
+        if (!credential) return [];
         where = {
           id: credential.sessionId,
           refreshHash: credential.refreshHash,
@@ -106,15 +106,20 @@ export function createSessionStore(db: PrismaClient, refreshSeconds: number) {
           expiresAt: { gt: now },
         };
       }
-      await databaseOperation(() =>
-        db.authSession.updateMany({ where, data: { revokedAt: now } }),
+      return databaseOperation(() =>
+        db.authSession.updateManyAndReturn({
+          where,
+          data: { revokedAt: now },
+          select: { id: true },
+        }),
       );
     },
     async revokeAll(userId: string) {
-      await databaseOperation(() =>
-        db.authSession.updateMany({
+      return databaseOperation(() =>
+        db.authSession.updateManyAndReturn({
           where: { userId, revokedAt: null },
           data: { revokedAt: new Date() },
+          select: { id: true },
         }),
       );
     },

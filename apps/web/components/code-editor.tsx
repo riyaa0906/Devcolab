@@ -1,6 +1,11 @@
 "use client";
 import { Editor, loader, type OnMount } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
+import type {
+  ActivityInput,
+  ParticipantPresence,
+} from "@devcolab/shared-types";
+import { participantColor } from "../lib/realtime";
 import { useEffect, useRef, useState } from "react";
 import { Loading } from "./ui";
 
@@ -44,6 +49,8 @@ export function CodeEditor({
   onChange,
   onSave,
   onSelect,
+  onActivity,
+  remote,
 }: {
   id: string;
   language: string;
@@ -56,14 +63,16 @@ export function CodeEditor({
   onChange(value: string): void;
   onSave(): void;
   onSelect(value: Lines): void;
+  onActivity(value: Pick<ActivityInput, "cursor" | "selection">): void;
+  remote: ParticipantPresence[];
 }) {
-  const callbacks = useRef({ onSave, onSelect });
+  const callbacks = useRef({ onSave, onSelect, onActivity });
   const [instance, setInstance] = useState<editor.IStandaloneCodeEditor | null>(
     null,
   );
   useEffect(() => {
-    callbacks.current = { onSave, onSelect };
-  }, [onSave, onSelect]);
+    callbacks.current = { onSave, onSelect, onActivity };
+  }, [onSave, onSelect, onActivity]);
   const mount: OnMount = (value, monaco) => {
     setInstance(value);
     value.addAction({
@@ -72,7 +81,7 @@ export function CodeEditor({
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
       run: () => callbacks.current.onSave(),
     });
-    const selection = value.onDidChangeCursorSelection(({ selection }) =>
+    const selection = value.onDidChangeCursorSelection(({ selection }) => {
       callbacks.current.onSelect({
         startLine: selection.startLineNumber,
         endLine:
@@ -80,8 +89,26 @@ export function CodeEditor({
           selection.endColumn === 1
             ? selection.endLineNumber - 1
             : selection.endLineNumber,
-      }),
-    );
+      });
+      callbacks.current.onActivity({
+        cursor: {
+          line: selection.positionLineNumber,
+          column: selection.positionColumn,
+        },
+        selection: selection.isEmpty()
+          ? undefined
+          : {
+              start: {
+                line: selection.startLineNumber,
+                column: selection.startColumn,
+              },
+              end: {
+                line: selection.endLineNumber,
+                column: selection.endColumn,
+              },
+            },
+      });
+    });
     const models = value.onDidChangeModel(({ oldModelUrl }) => {
       if (!oldModelUrl) return;
       const oldModel = monaco.editor.getModel(oldModelUrl);
@@ -124,6 +151,49 @@ export function CodeEditor({
     });
     instance.revealLineInCenter(jump.startLine);
   }, [instance, jump, id]);
+  useEffect(() => {
+    if (!instance) return;
+    const widgets: editor.IContentWidget[] = [];
+    const ranges: editor.IModelDeltaDecoration[] = [];
+    for (const person of remote) {
+      const activity = person.activity;
+      if (!activity) continue;
+      const color = participantColor(person.userId);
+      const node = document.createElement("span");
+      node.className = `remote-cursor person-${color}`;
+      node.textContent = person.displayName;
+      const widget: editor.IContentWidget = {
+        getId: () => `remote-${person.userId}`,
+        getDomNode: () => node,
+        getPosition: () => ({
+          position: {
+            lineNumber: activity.cursor.line,
+            column: activity.cursor.column,
+          },
+          preference: [1, 2],
+        }),
+      };
+      instance.addContentWidget(widget);
+      widgets.push(widget);
+      if (activity.selection) {
+        const { start, end } = activity.selection;
+        ranges.push({
+          range: {
+            startLineNumber: start.line,
+            startColumn: start.column,
+            endLineNumber: end.line,
+            endColumn: end.column,
+          },
+          options: { inlineClassName: `remote-selection person-${color}` },
+        });
+      }
+    }
+    const decorations = instance.createDecorationsCollection(ranges);
+    return () => {
+      decorations.clear();
+      for (const widget of widgets) instance.removeContentWidget(widget);
+    };
+  }, [instance, remote, id]);
   return (
     <Editor
       path={`inmemory://devcolab/${id}.${({ typescript: "ts", javascript: "js" } as Record<string, string>)[language] ?? language}`}

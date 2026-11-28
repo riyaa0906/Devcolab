@@ -409,3 +409,264 @@ test("reads seeded AI findings, filters severity and agent, and navigates to rev
   await expect(page.locator(".monaco-editor")).toBeVisible();
   await snapshot(page, "ai-findings");
 });
+
+async function liveCapture(page: Page, name: string) {
+  if (process.env.DEVCOLAB_REALTIME_SCREENSHOTS === "1")
+    await page.screenshot({
+      path: `${demonstration}/realtime-${name}.png`,
+      animations: "disabled",
+      fullPage: true,
+      style: "[data-sonner-toaster] { visibility: hidden !important; }",
+    });
+}
+
+function connection(page: Page) {
+  return page.getByRole("status", { name: "Realtime connection" });
+}
+function online(page: Page) {
+  return page.locator('[aria-label="Online participants"]');
+}
+
+async function together(
+  ownerPage: Page,
+  browser: import("@playwright/test").Browser,
+  title: string,
+  run: (peer: Page, url: string, name: string) => Promise<void>,
+) {
+  await account(ownerPage, "Live Owner");
+  const url = await session(ownerPage, title);
+  await file(ownerPage, "src/live.ts");
+  const context = await browser.newContext({
+    baseURL: "http://127.0.0.1:3002",
+    viewport: { width: 1440, height: 950 },
+  });
+  try {
+    const peer = await context.newPage();
+    const reviewer = await account(peer, "Live Reviewer");
+    await ownerPage
+      .getByRole("button", { name: "Members", exact: true })
+      .click();
+    await ownerPage.getByLabel("Member email").fill(reviewer.email);
+    await ownerPage.getByRole("button", { name: "Add member" }).click();
+    await expect(
+      ownerPage.getByRole("dialog").getByText(reviewer.name, { exact: true }),
+    ).toBeVisible();
+    await ownerPage.getByRole("button", { name: "Close dialog" }).click();
+    await peer.goto(url);
+    await peer
+      .getByRole("button", { name: "src/live.ts", exact: true })
+      .click();
+    await expect(connection(ownerPage)).toHaveText("Connected", {
+      timeout: 10000,
+    });
+    await expect(connection(peer)).toHaveText("Connected", { timeout: 10000 });
+    await expect(online(ownerPage)).toHaveText("2 online", { timeout: 10000 });
+    await run(peer, url, reviewer.name);
+  } finally {
+    await context.close();
+  }
+}
+
+test("collaboration shows real participants, cursor and selection and removes them on disconnect", async ({
+  page,
+  browser,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.name));
+  await together(
+    page,
+    browser,
+    "Presence and selection",
+    async (peer, _url, name) => {
+      await expect(online(peer)).toHaveText("2 online");
+      await peer
+        .locator(".view-lines")
+        .first()
+        .click({ position: { x: 92, y: 16 } });
+      await peer.keyboard.press("Shift+ArrowRight");
+      await expect(
+        page.locator(".remote-cursor").filter({ hasText: name }),
+      ).toBeVisible({ timeout: 10000 });
+      await expect(page.locator(".remote-selection").first()).toBeVisible({
+        timeout: 10000,
+      });
+      await liveCapture(page, "participants");
+      await peer.close();
+      await expect(online(page)).toHaveText("1 online", { timeout: 10000 });
+      await expect(
+        page.locator(".remote-cursor").filter({ hasText: name }),
+      ).toHaveCount(0);
+      expect(errors).toEqual([]);
+    },
+  );
+});
+
+test("collaboration propagates comments and resolution without reload", async ({
+  page,
+  browser,
+}) => {
+  await together(page, browser, "Live discussion", async (peer) => {
+    await page
+      .getByLabel("Comment text")
+      .fill("Check normalization on the saved source.");
+    await page.getByRole("button", { name: "Add comment" }).click();
+    await expect(
+      peer.getByText("Check normalization on the saved source.", {
+        exact: true,
+      }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      peer.getByRole("heading", { name: "Comments · revision 1" }),
+    ).toBeVisible();
+    await liveCapture(peer, "comment");
+    await page.getByRole("button", { name: "Resolve", exact: true }).click();
+    await expect(peer.getByText("resolved", { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
+    await page.getByRole("button", { name: "Reopen", exact: true }).click();
+    await expect(peer.getByText("resolved", { exact: true })).toHaveCount(0, {
+      timeout: 10000,
+    });
+  });
+});
+
+test("collaboration updates clean Monaco and preserves a dirty draft through conflict reconciliation", async ({
+  page,
+  browser,
+}) => {
+  await together(page, browser, "Saved revision sync", async (peer) => {
+    await typeSource(page, "export const firstSaved = 1;");
+    await expect(
+      peer.getByText("Live Owner is editing", { exact: true }),
+    ).toBeVisible({ timeout: 10000 });
+    await liveCapture(peer, "editing");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(peer.locator(".view-lines").first()).toContainText(
+      "firstSaved",
+      { timeout: 10000 },
+    );
+    await expect(peer.locator(".editor-status")).toContainText("Revision 2");
+    await typeSource(peer, "export const preservedDraft = 2;");
+    await typeSource(page, "export const newerServer = 3;");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      peer.getByText(/A newer server revision is available/),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(peer.locator(".view-lines").first()).toContainText(
+      "preservedDraft",
+    );
+    await liveCapture(peer, "new-revision");
+    await peer.getByRole("button", { name: "Compare with server" }).click();
+    await expect(peer.locator(".monaco-diff-editor")).toContainText(
+      "newerServer",
+    );
+    await expect(peer.locator(".monaco-diff-editor")).toContainText(
+      "preservedDraft",
+    );
+    await liveCapture(peer, "reconciliation");
+    await peer
+      .getByRole("button", { name: /Reconcile against revision 3/ })
+      .click();
+    await peer.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".view-lines").first()).toContainText(
+      "preservedDraft",
+      { timeout: 10000 },
+    );
+    await expect(page.locator(".editor-status")).toContainText("Revision 4");
+  });
+});
+
+test("collaboration applies live role downgrade and revocation while another workspace stays usable", async ({
+  page,
+  browser,
+}) => {
+  await together(
+    page,
+    browser,
+    "Live permission changes",
+    async (peer, _url, name) => {
+      await page.getByRole("button", { name: "Members", exact: true }).click();
+      await page.getByLabel(`Role for ${name}`).selectOption("VIEWER");
+      await expect(
+        peer.getByRole("button", { name: "Save", exact: true }),
+      ).toHaveCount(0, { timeout: 10000 });
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await page.getByRole("button", { name: "Confirm removal" }).click();
+      await expect(
+        peer.getByRole("heading", { name: "Session access revoked" }),
+      ).toBeVisible({ timeout: 10000 });
+      await expect(peer.locator(".monaco-editor")).toHaveCount(0);
+      await peer.getByRole("link", { name: "Back to dashboard" }).click();
+      await session(peer, "Independent reviewer workspace");
+      await expect(connection(peer)).toHaveText("Connected", {
+        timeout: 10000,
+      });
+      await expect(online(peer)).toHaveText("1 online", { timeout: 10000 });
+    },
+  );
+});
+
+test("collaboration rejoins after a controlled disconnection and reconciles missed events without dropping a draft", async ({
+  page,
+  browser,
+}) => {
+  await together(page, browser, "Reconnect with a draft", async (peer) => {
+    await typeSource(peer, "const whileOfflineDraft = 1;");
+    await peer.getByRole("button", { name: "Pause live updates" }).click();
+    await expect(connection(peer)).toHaveText("Disconnected");
+    await expect(online(page)).toHaveText("1 online", { timeout: 10000 });
+    await liveCapture(peer, "disconnected");
+    await typeSource(page, "const savedWhileOffline = 2;");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".editor-status")).toContainText("Revision 2");
+    await peer.getByRole("button", { name: "Resume live updates" }).click();
+    await expect(connection(peer)).toHaveText("Connected", { timeout: 10000 });
+    await expect(
+      peer.getByText(/A newer server revision is available/),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(peer.locator(".view-lines").first()).toContainText(
+      "whileOfflineDraft",
+    );
+  });
+});
+
+test("collaboration reconnects through HTTP refresh and disconnects after REST logout", async ({
+  page,
+  browser,
+}) => {
+  await together(
+    page,
+    browser,
+    "Socket authentication lifecycle",
+    async (peer) => {
+      await peer.getByRole("button", { name: "Pause live updates" }).click();
+      await expect(online(page)).toHaveText("1 online", { timeout: 10000 });
+      await peer.context().clearCookies({ name: /^devcolab_access$/ });
+      const refresh = peer.waitForResponse(
+        (response) =>
+          response.url().endsWith("/auth/refresh") &&
+          response.request().method() === "POST",
+      );
+      await peer.getByRole("button", { name: "Resume live updates" }).click();
+      expect((await refresh).status()).toBe(200);
+      await expect(connection(peer)).toHaveText("Connected", {
+        timeout: 10000,
+      });
+      await expect(online(page)).toHaveText("2 online", { timeout: 10000 });
+      const status = await peer.evaluate(
+        async (api) =>
+          (
+            await fetch(api + "/auth/logout", {
+              method: "POST",
+              credentials: "include",
+              headers: { "X-DevColab-CSRF": "1" },
+            })
+          ).status,
+        api,
+      );
+      expect(status).toBe(204);
+      await expect(online(page)).toHaveText("1 online", { timeout: 10000 });
+      await expect(peer).toHaveURL(/\/login/, { timeout: 10000 });
+    },
+  );
+});

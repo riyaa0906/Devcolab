@@ -35,8 +35,12 @@ export function createTokens(settings: AuthSettings, key: Uint8Array) {
           maxTokenAge: accessSeconds,
         });
         const result = accessClaims.safeParse(payload);
-        return result.success
-          ? { userId: result.data.sub, sessionId: result.data.sid }
+        return result.success && payload.exp !== undefined
+          ? {
+              userId: result.data.sub,
+              sessionId: result.data.sid,
+              expiresAt: payload.exp * 1000,
+            }
           : null;
       } catch (error) {
         if (error instanceof errors.JOSEError) return null;

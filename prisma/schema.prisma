@@ -77,6 +77,7 @@ model ReviewSession {
   files       CodeFile[]
 
   @@index([ownerId, status])
+  @@index([updatedAt, id])
 }
 
 model SessionMember {
@@ -84,26 +85,29 @@ model SessionMember {
   userId    String        @db.Uuid
   role      MemberRole    @default(REVIEWER)
   joinedAt  DateTime      @default(now())
+  revokedAt DateTime?
   session   ReviewSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user      User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   comments  Comment[]
   reviews   AIReview[]
 
   @@id([sessionId, userId])
-  @@index([userId])
+  @@index([userId, revokedAt])
 }
 
 model CodeFile {
-  id        String         @id @default(uuid()) @db.Uuid
-  sessionId String         @db.Uuid
-  path      String
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
-  session   ReviewSession  @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  revisions FileRevision[]
+  id         String         @id @default(uuid()) @db.Uuid
+  sessionId  String         @db.Uuid
+  path       String
+  archivedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  session    ReviewSession  @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revisions  FileRevision[]
 
   @@unique([sessionId, path])
   @@unique([sessionId, id])
+  @@index([sessionId, archivedAt])
 }
 
 model FileRevision {
@@ -131,6 +135,7 @@ model Comment {
   endLine   Int
   content   String
   resolved  Boolean       @default(false)
+  deletedAt DateTime?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   revision  FileRevision  @relation(fields: [sessionId, fileId, version], references: [sessionId, fileId, version], onDelete: Restrict, onUpdate: Restrict)

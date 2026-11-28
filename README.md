@@ -124,3 +124,14 @@ pnpm dev
 ```
 
 The integration suite requires the local DevColab PostgreSQL and Redis containers. It applies migrations in a disposable database and isolates its Redis keys.
+
+## Core workspace API
+
+The [core REST API guide](docs/core-api.md) documents sessions, participants, immutable revisions, comments, read-only AI review history and dashboard metrics. Apply the workspace migration with `pnpm db:deploy`.
+
+```sh
+pnpm test:core:unit
+pnpm test:core
+```
+
+The core integration suite provisions an isolated local PostgreSQL database, applies all migrations, seeds synthetic history, and removes that database and its test-prefixed Redis keys on exit.

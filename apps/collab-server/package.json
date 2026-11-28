@@ -13,7 +13,9 @@
     "verify:queue": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import tsx tools/verify-queue.ts",
     "db:seed": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import tsx tools/seed.ts",
     "test:auth:unit": "vitest run tests/auth.unit.test.ts",
-    "test:auth:integration": "vitest run tests/auth.integration.test.ts"
+    "test:auth:integration": "vitest run tests/auth.integration.test.ts",
+    "test:core:unit": "vitest run tests/core.unit.test.ts",
+    "test:core:integration": "vitest run tests/core.integration.test.ts"
   },
   "dependencies": {
     "express": "5.3.0",

@@ -44,3 +44,9 @@ Future producers should use the review UUID as the BullMQ job ID, reconcile dura
 The Express app mounts authentication separately from process liveness and dependency readiness. The auth router composes origin checks, CORS, cookie parsing, CSRF, Redis throttling, input schemas, and authentication services. Token and password primitives are separate from PostgreSQL session persistence. The shared package exports the public request, profile, and error contracts.
 
 Protected handlers compose a database-backed identity check with review-session permission middleware. Session ownership and membership are read from PostgreSQL. Authorization tests use fixture-only routes. See [Authentication API](authentication.md) for the API, permission matrix, migration, and browser flow.
+
+## Phase 4 workspace API
+
+The shared HTTP boundary applies the same cookie parsing, Origin checks, CORS and CSRF policy to workspace routes. The core router delegates validation and operations to session, membership, file, comment, history and dashboard modules. Scoped operations acquire a PostgreSQL session lock before reading membership and executing Prisma queries. Dashboard aggregation uses a repeatable-read snapshot and caps recent activity.
+
+Migration `20261128000003_workspace_lifecycle` adds nullable revocation, file archive and comment deletion timestamps. Existing records remain active. It replaces the membership user index with a user and revocation index and adds indexes for session ordering and active-file lookup. Existing foreign keys and revision triggers remain in force. See the [core API](core-api.md) for endpoint contracts, the permissions matrix and editor conflict handling.

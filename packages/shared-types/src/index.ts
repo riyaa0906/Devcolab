@@ -42,8 +42,17 @@ export type AuthErrorCode =
   | "RATE_LIMITED"
   | "BODY_TOO_LARGE"
   | "SERVICE_UNAVAILABLE"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "REVISION_CONFLICT"
+  | "INVALID_LIFECYCLE"
+  | "RESOURCE_LIMIT";
 
 export interface AuthErrorResponse {
   error: { code: AuthErrorCode; message: string };
 }
+
+export type * from "./core.js";
+
+export type ApiErrorResponse = AuthErrorResponse;

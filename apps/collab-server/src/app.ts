@@ -6,6 +6,8 @@ import { createAuthRouter } from "./auth/routes.js";
 import { handleAuthError, unavailable } from "./auth/errors.js";
 import { verifyBrowserOrigin } from "./auth/middleware.js";
 import { readAuthSettings, type AuthSettings } from "./auth/settings.js";
+import { coreRoutes } from "./core/routes.js";
+import { readCoreSettings } from "./core/settings.js";
 import type { createInfrastructure } from "./infra/index.js";
 import { healthRouter } from "./routes/health.js";
 import { createReadinessRouter } from "./routes/readiness.js";
@@ -14,6 +16,7 @@ export function createApp(
   infrastructure: ReturnType<typeof createInfrastructure>,
   settings: AuthSettings = readAuthSettings(process.env),
   rateNamespace = "devcolab:auth:rate",
+  coreSettings = readCoreSettings(process.env),
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -33,7 +36,7 @@ export function createApp(
   const { database, redis } = infrastructure;
   const key = settings.signingKey;
   app.use(
-    "/api/auth",
+    ["/api/auth", "/api/sessions", "/api/dashboard"],
     (_req, res, next) => {
       res.set("Cache-Control", "no-store");
       next();
@@ -43,7 +46,7 @@ export function createApp(
       origin: (origin, callback) =>
         callback(null, origin !== undefined && settings.origins.has(origin)),
       credentials: true,
-      methods: ["GET", "POST", "OPTIONS"],
+      methods: ["GET", "HEAD", "POST", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", settings.csrfHeader],
     }),
     cookieParser(),
@@ -56,6 +59,25 @@ export function createApp(
     );
   } else {
     app.use("/api/auth", () => {
+      throw unavailable();
+    });
+  }
+  if (database && redis && key) {
+    const core = coreRoutes(
+      database,
+      redis,
+      settings,
+      key,
+      coreSettings,
+      rateNamespace,
+    );
+    app.use("/api", (req, res, next) => {
+      if (/^\/(?:sessions|dashboard)(?:\/|$)/.test(req.path))
+        core(req, res, next);
+      else next();
+    });
+  } else {
+    app.use(["/api/sessions", "/api/dashboard"], () => {
       throw unavailable();
     });
   }

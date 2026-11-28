@@ -6,6 +6,18 @@ import { databaseOperation } from "./sessions.js";
 
 export type ReviewPermission = "read" | "contribute" | "manage";
 
+export function permittedReview(
+  owner: boolean,
+  role: "REVIEWER" | "VIEWER" | undefined,
+  permission: ReviewPermission,
+) {
+  return (
+    owner ||
+    (permission === "read" && role !== undefined) ||
+    (permission === "contribute" && role === "REVIEWER")
+  );
+}
+
 export function requireReviewPermission(
   db: PrismaClient,
   permission: ReviewPermission,
@@ -20,17 +32,17 @@ export function requireReviewPermission(
         where: { id: id.data },
         select: {
           ownerId: true,
-          members: { where: { userId }, select: { role: true } },
+          members: {
+            where: { userId, revokedAt: null },
+            select: { role: true },
+          },
         },
       }),
     );
     if (!session) throw forbidden();
     const role = session.members[0]?.role;
-    const permitted =
-      session.ownerId === userId ||
-      (permission === "read" && role !== undefined) ||
-      (permission === "contribute" && role === "REVIEWER");
-    if (!permitted) throw forbidden();
+    if (!permittedReview(session.ownerId === userId, role, permission))
+      throw forbidden();
     next();
   };
 }

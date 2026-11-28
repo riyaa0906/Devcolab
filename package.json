@@ -33,7 +33,9 @@
     "verify:queue": "pnpm --filter @devcolab/collab-server verify:queue",
     "verify:ready": "python3 scripts/verify_readiness.py",
     "test:auth": "node scripts/test-auth.mjs",
-    "test:auth:unit": "pnpm --filter @devcolab/collab-server test:auth:unit"
+    "test:auth:unit": "pnpm --filter @devcolab/collab-server test:auth:unit",
+    "test:core": "node scripts/test-auth.mjs core",
+    "test:core:unit": "pnpm --filter @devcolab/collab-server test:core:unit"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

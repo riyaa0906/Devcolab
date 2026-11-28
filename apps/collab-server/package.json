@@ -1,0 +1,42 @@
+{
+  "name": "@devcolab/collab-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --watch --import tsx src/server.ts",
+    "start": "node --env-file-if-exists=../../.env --env-file-if-exists=.env dist/server.js",
+    "build": "tsc",
+    "lint": "eslint src tools tests --ignore-pattern src/generated/",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "verify:db": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import tsx tools/verify-db.ts",
+    "verify:queue": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import tsx tools/verify-queue.ts",
+    "db:seed": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import tsx tools/seed.ts",
+    "test:auth:unit": "vitest run tests/auth.unit.test.ts",
+    "test:auth:integration": "vitest run tests/auth.integration.test.ts"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "@prisma/client": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "bullmq": "6.7.10",
+    "ioredis": "5.11.1",
+    "@node-rs/argon2": "2.2.2",
+    "jose": "6.2.18",
+    "zod": "4.6.7",
+    "cookie-parser": "1.4.7",
+    "cors": "2.8.6",
+    "helmet": "8.3.0"
+  },
+  "devDependencies": {
+    "@devcolab/shared-types": "workspace:*",
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.7",
+    "tsx": "4.23.15",
+    "@types/cookie-parser": "1.4.10",
+    "@types/cors": "2.8.19",
+    "vitest": "5.1.2",
+    "supertest": "7.3.2",
+    "@types/supertest": "7.2.1"
+  }
+}

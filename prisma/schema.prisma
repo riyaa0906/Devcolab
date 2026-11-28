@@ -1,0 +1,224 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../apps/collab-server/src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SessionStatus {
+  ACTIVE
+  CLOSED
+  ARCHIVED
+}
+
+enum MemberRole {
+  REVIEWER
+  VIEWER
+}
+
+enum ReviewStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum AgentStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AgentType {
+  BUG_DETECTION
+  SECURITY_ANALYSIS
+  CODE_QUALITY
+  TEST_GENERATION
+}
+
+enum Severity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+model User {
+  id           String          @id @default(uuid()) @db.Uuid
+  email        String          @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  sessions     ReviewSession[]
+  memberships  SessionMember[]
+  authSessions AuthSession[]
+}
+
+model ReviewSession {
+  id          String          @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  ownerId     String          @db.Uuid
+  status      SessionStatus   @default(ACTIVE)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members     SessionMember[]
+  files       CodeFile[]
+
+  @@index([ownerId, status])
+}
+
+model SessionMember {
+  sessionId String        @db.Uuid
+  userId    String        @db.Uuid
+  role      MemberRole    @default(REVIEWER)
+  joinedAt  DateTime      @default(now())
+  session   ReviewSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  comments  Comment[]
+  reviews   AIReview[]
+
+  @@id([sessionId, userId])
+  @@index([userId])
+}
+
+model CodeFile {
+  id        String         @id @default(uuid()) @db.Uuid
+  sessionId String         @db.Uuid
+  path      String
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  session   ReviewSession  @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revisions FileRevision[]
+
+  @@unique([sessionId, path])
+  @@unique([sessionId, id])
+}
+
+model FileRevision {
+  sessionId String         @db.Uuid
+  fileId    String         @db.Uuid
+  version   Int
+  path      String
+  language  String
+  source    String         @db.Text
+  createdAt DateTime       @default(now())
+  file      CodeFile       @relation(fields: [sessionId, fileId], references: [sessionId, id], onDelete: Restrict, onUpdate: Restrict)
+  comments  Comment[]
+  snapshots AIReviewFile[]
+
+  @@id([sessionId, fileId, version])
+}
+
+model Comment {
+  id        String        @id @default(uuid()) @db.Uuid
+  sessionId String        @db.Uuid
+  fileId    String        @db.Uuid
+  version   Int
+  authorId  String        @db.Uuid
+  startLine Int
+  endLine   Int
+  content   String
+  resolved  Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  revision  FileRevision  @relation(fields: [sessionId, fileId, version], references: [sessionId, fileId, version], onDelete: Restrict, onUpdate: Restrict)
+  author    SessionMember @relation(fields: [sessionId, authorId], references: [sessionId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([sessionId, fileId, version, startLine])
+  @@index([sessionId, authorId])
+}
+
+model AIReview {
+  id            String         @id @default(uuid()) @db.Uuid
+  sessionId     String         @db.Uuid
+  requestedById String         @db.Uuid
+  status        ReviewStatus   @default(QUEUED)
+  queueJobId    String?        @unique
+  createdAt     DateTime       @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  failureCode   String?        @db.VarChar(64)
+  requester     SessionMember  @relation(fields: [sessionId, requestedById], references: [sessionId, userId], onDelete: Restrict, onUpdate: Restrict)
+  files         AIReviewFile[]
+  agentRuns     AgentRun[]
+
+  @@unique([sessionId, id])
+  @@index([sessionId, createdAt])
+  @@index([sessionId, requestedById])
+}
+
+model AIReviewFile {
+  reviewId  String       @db.Uuid
+  sessionId String       @db.Uuid
+  fileId    String       @db.Uuid
+  version   Int
+  review    AIReview     @relation(fields: [sessionId, reviewId], references: [sessionId, id], onDelete: Restrict, onUpdate: Restrict)
+  revision  FileRevision @relation(fields: [sessionId, fileId, version], references: [sessionId, fileId, version], onDelete: Restrict, onUpdate: Restrict)
+  findings  Finding[]
+
+  @@id([reviewId, fileId])
+  @@index([sessionId, reviewId])
+  @@index([sessionId, fileId, version])
+}
+
+model AgentRun {
+  id          String      @id @default(uuid()) @db.Uuid
+  reviewId    String      @db.Uuid
+  type        AgentType
+  attempt     Int         @default(1)
+  status      AgentStatus @default(PENDING)
+  startedAt   DateTime?
+  completedAt DateTime?
+  failureCode String?     @db.VarChar(64)
+  review      AIReview    @relation(fields: [reviewId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  findings    Finding[]
+
+  @@unique([reviewId, id])
+  @@unique([reviewId, type, attempt])
+}
+
+model Finding {
+  id           String       @id @default(uuid()) @db.Uuid
+  reviewId     String       @db.Uuid
+  agentRunId   String       @db.Uuid
+  fileId       String       @db.Uuid
+  category     String
+  severity     Severity
+  title        String
+  explanation  String
+  remediation  String?
+  startLine    Int
+  endLine      Int
+  agentRun     AgentRun     @relation(fields: [reviewId, agentRunId], references: [reviewId, id], onDelete: Restrict, onUpdate: Restrict)
+  reviewedFile AIReviewFile @relation(fields: [reviewId, fileId], references: [reviewId, fileId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([reviewId, severity])
+  @@index([reviewId, agentRunId])
+  @@index([reviewId, fileId])
+}
+
+model AuthSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  refreshHash String    @db.Char(64)
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  rotatedAt   DateTime?
+  revokedAt   DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}

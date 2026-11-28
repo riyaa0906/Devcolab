@@ -1,0 +1,64 @@
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { loadEnvFile } from "node:process";
+import { existsSync } from "node:fs";
+
+if (existsSync(".env")) loadEnvFile(".env");
+if (!process.env.DATABASE_URL || !process.env.REDIS_URL) {
+  throw new Error("DATABASE_URL and REDIS_URL are required");
+}
+const database = `devcolab_auth_test_${randomBytes(8).toString("hex")}`;
+const url = new URL(process.env.DATABASE_URL);
+if (url.hostname !== "127.0.0.1" || url.port !== "5433") {
+  throw new Error(
+    "Integration tests require local DevColab PostgreSQL on 127.0.0.1:5433",
+  );
+}
+const redis = new URL(process.env.REDIS_URL);
+if (redis.hostname !== "127.0.0.1" || redis.port !== "6380") {
+  throw new Error(
+    "Integration tests require local DevColab Redis on 127.0.0.1:6380",
+  );
+}
+url.pathname = `/${database}`;
+url.search = "";
+const env = {
+  ...process.env,
+  DATABASE_URL: url.href,
+  AUTH_TEST_RUN: database,
+  NODE_ENV: "test",
+};
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  if (result.status !== 0) throw new Error(`${command} exited unsuccessfully`);
+}
+
+function postgres(sql) {
+  run("docker", [
+    "compose",
+    "-p",
+    "devcolab",
+    "exec",
+    "-T",
+    "postgres",
+    "sh",
+    "-ec",
+    'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -c "$1"',
+    "sh",
+    sql,
+  ]);
+}
+
+run("pnpm", ["db:generate"]);
+postgres(`CREATE DATABASE "${database}"`);
+try {
+  run("pnpm", ["db:deploy"], { env });
+  run(
+    "pnpm",
+    ["--filter", "@devcolab/collab-server", "test:auth:integration"],
+    { env },
+  );
+} finally {
+  postgres(`DROP DATABASE "${database}" WITH (FORCE)`);
+}

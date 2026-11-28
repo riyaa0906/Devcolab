@@ -1,0 +1,10 @@
+{
+  "name": "@devcolab/ai-service",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "uv run --locked python -m app",
+    "lint": "uv run --locked ruff check app ../../scripts",
+    "typecheck": "uv run --locked mypy app ../../scripts"
+  }
+}

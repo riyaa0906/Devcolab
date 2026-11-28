@@ -1,0 +1,46 @@
+# Phase 1 architecture
+
+The [reference repository README](https://github.com/om952/devcolab#architecture) describes a Next.js frontend, an Express and Socket.IO boundary for collaborative sessions, a FastAPI and LangGraph backend for AI reviews, and a common TypeScript package. Its review workflow runs specialized agents in parallel and reports results and progress through the collaboration server.
+
+DevColab's Phase 1 uses those service boundaries and exposes the same health payload shape across implementations. Web and Express consume a type-only workspace export. FastAPI declares the wire format with a typed response and uses Pydantic Settings for its listener. The web launcher and collaboration server each validate listener settings at startup. Services start independently with local defaults and need no network dependencies beyond their HTTP listeners.
+
+## Phase 2 infrastructure
+
+DevColab Compose publishes PostgreSQL and Redis only on loopback and scopes the default network and two persistent volumes to the `devcolab` project. Redis requires authentication, enables append-only persistence and uses the `noeviction` policy so queue state cannot be silently evicted. Compose credentials go in an ignored root environment file. The development PostgreSQL bootstrap role has elevated privileges within the local instance. A deployed application should use separate migrator and restricted runtime roles.
+
+The collaboration server owns one Prisma client with a bounded PostgreSQL pool and one lazy application Redis client. Listener shutdown drains HTTP requests, closes the queue and database client, then disconnects Redis. Readiness runs a SQL query and Redis PING concurrently, caps each result at 1.2 seconds and returns only dependency states. Liveness retains its Phase 1 contract. Missing connection URLs leave the relevant dependency unready, and malformed URLs are rejected at startup.
+
+## Data model
+
+| Model         | Relationship and identity                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| User          | UUID identity and unique lowercase, trimmed email. Stores a password-hash field.                                                        |
+| ReviewSession | UUID identity, required owner, and lifecycle status                                                                                     |
+| SessionMember | Composite identity of session and user. Owner authority comes from the session, while membership identifies reviewers and viewers.      |
+| CodeFile      | Stable UUID and unique relative path within a session.                                                                                  |
+| FileRevision  | Append-only composite identity of session, file and positive version. Captures source, language and the path at that revision.          |
+| Comment       | References an exact revision and an author membership in the same session.                                                              |
+| AIReview      | Belongs to a session via the requesting membership. Optional unique queue job reference and review lifecycle.                           |
+| AIReviewFile  | Append-only selection of one exact revision per reviewed file. Composite foreign keys bind the review and revision to the same session. |
+| AgentRun      | Belongs to one review. Uniqueness by review, agent type and attempt preserves retry history.                                            |
+| Finding       | Composite foreign keys bind both the agent attempt and the reviewed file to the same AI review.                                         |
+
+The four agent types cover bug detection, security analysis, code quality, and test generation. Severity is ordered critical, high, medium, low, then info. Foreign keys restrict deletes and identity updates on referenced rows. Revisions and review file references also reject direct updates and deletes. Keep completed history by archiving sessions. An eventual retention or erasure workflow needs an explicit policy and controlled database changes.
+
+Indexes support ownership and status lookup, memberships by user, revision comments by line, reviews by session and creation time, and findings by review and severity, agent, or file. Composite unique indexes also serve as foreign-key targets for session and review integrity.
+
+The migration adds SQL checks for normalized email, relative paths, positive revisions and attempts, one-based ordered line ranges, timestamp order, and a narrow failure-code format. Triggers enforce immutability and compare the end line with the selected revision's source. Line numbering counts LF separators and treats a trailing newline as an empty final line. Prisma schema diff covers Prisma-managed structures. The live constraint smoke check exercises custom SQL and rolls back its temporary fixtures.
+
+Future services must create the owner membership in the same transaction as session creation, guard owner transfers and membership changes, enforce role permissions, allocate revisions atomically, and create the full immutable review file set in one transaction before enqueueing. They must enforce valid lifecycle transitions and write only approved symbolic failure codes. Normalize paths and source line endings consistently before persisting them. Restrict production database privileges, including direct deletion, writes to archival records, and TRUNCATE.
+
+## Queue lifecycle
+
+The review queue is `devcolab:reviews`, using BullMQ's prefix option. Its payload contains only a review ID, and PostgreSQL retains the source and results. Jobs default to three attempts with exponential backoff starting at one second. Completion retention is capped at one day or 1,000 jobs. Failure retention is capped at seven days or 5,000 jobs. BullMQ applies retention lazily as jobs finish. Application Redis operations use bounded retry and command settings. A future worker needs its own blocking connection with unlimited per-request retries.
+
+Future producers should use the review UUID as the BullMQ job ID, reconcile durable queued reviews when enqueueing fails, and treat Redis retention as temporary deduplication. A worker must tolerate redelivery, acquire the review through a guarded state transition, and record agent attempts and findings transactionally. PostgreSQL remains the source of truth for effective idempotency across retries and queue retention. The temporary verification worker uses its own queue and removes that queue after success, retry, and terminal failure checks.
+
+## Phase 3 authentication
+
+The Express app mounts authentication separately from process liveness and dependency readiness. The auth router composes origin checks, CORS, cookie parsing, CSRF, Redis throttling, input schemas, and authentication services. Token and password primitives are separate from PostgreSQL session persistence. The shared package exports the public request, profile, and error contracts.
+
+Protected handlers compose a database-backed identity check with review-session permission middleware. Session ownership and membership are read from PostgreSQL. Authorization tests use fixture-only routes. See [Authentication API](authentication.md) for the API, permission matrix, migration, and browser flow.

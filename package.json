@@ -1,0 +1,47 @@
+{
+  "name": "devcolab",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.21 <23"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "dev:web": "pnpm --filter @devcolab/web dev",
+    "dev:collab": "pnpm --filter @devcolab/collab-server dev",
+    "dev:ai": "pnpm --filter @devcolab/ai-service dev",
+    "build": "pnpm db:generate && pnpm -r run build",
+    "lint": "eslint prisma.config.ts && pnpm -r run lint",
+    "format": "prettier --write . && uv run --project apps/ai-service --locked ruff format apps/ai-service scripts",
+    "format:check": "prettier --check . && uv run --project apps/ai-service --locked ruff format --check apps/ai-service scripts",
+    "typecheck": "pnpm db:generate && tsc --noEmit -p tsconfig.tools.json && pnpm -r run typecheck",
+    "verify:health": "python3 scripts/verify_health.py",
+    "infra:up": "docker compose -p devcolab up -d --wait --wait-timeout 120",
+    "infra:stop": "docker compose -p devcolab stop",
+    "infra:ps": "docker compose -p devcolab ps -a",
+    "infra:config": "docker compose -p devcolab config --quiet",
+    "infra:check": "docker compose -p devcolab exec -T postgres sh -ec 'PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Atc \"SELECT 1\"' && docker compose -p devcolab exec -T redis sh -ec 'REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -x PONG'",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "db:studio": "prisma studio --port 5555",
+    "db:seed": "prisma db seed",
+    "db:diff": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
+    "verify:db": "pnpm --filter @devcolab/collab-server verify:db",
+    "verify:queue": "pnpm --filter @devcolab/collab-server verify:queue",
+    "verify:ready": "python3 scripts/verify_readiness.py",
+    "test:auth": "node scripts/test-auth.mjs",
+    "test:auth:unit": "pnpm --filter @devcolab/collab-server test:auth:unit"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "prisma": "7.10.1",
+    "tsx": "4.23.15"
+  }
+}

@@ -1,0 +1,42 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Node.js
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.uv-cache/
+.coverage*
+htmlcov/
+
+# Test artifacts and local tooling
+coverage/
+playwright-report/
+playwright/.cache/
+test-results/
+.DS_Store
+
+# Prisma generated client
+apps/collab-server/src/generated/

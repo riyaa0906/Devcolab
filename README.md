@@ -151,3 +151,7 @@ Phase 7 adds an authenticated FastAPI execution endpoint and four parallel LangG
 ## Background AI review worker
 
 Phase 8 adds authenticated review submission and a separate BullMQ worker that records results against immutable source snapshots. See the [background worker guide](docs/review-worker.md) for configuration, recovery, and the deterministic `pnpm test:reviews` suite.
+
+## Workspace AI reviews
+
+Start the AI service and review worker to submit reviews from the workspace. See the [frontend workflow](docs/frontend.md#run-an-ai-review), the [worker setup](docs/review-worker.md), and the [review lifecycle event contract](docs/realtime.md#review-lifecycle-hints).

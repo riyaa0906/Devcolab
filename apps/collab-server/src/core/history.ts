@@ -30,7 +30,12 @@ export async function listReviews(
 async function reviewIn({ tx, sessionId }: Workspace, reviewId: string) {
   const review = await tx.aIReview.findFirst({
     where: { id: reviewId, sessionId },
-    select: { ...reviewFields, failureCode: true, progress: true },
+    select: {
+      ...reviewFields,
+      failureCode: true,
+      progress: true,
+      selectedAgents: true,
+    },
   });
   if (!review) throw missing();
   return review;

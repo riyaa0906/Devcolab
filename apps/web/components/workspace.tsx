@@ -47,6 +47,7 @@ import type { Lines } from "./code-editor";
 import { SessionForm } from "./dashboard";
 import { FileForm } from "./file-controls";
 import { FileTree } from "./file-tree";
+import { RunReview } from "./run-review";
 import { Comments, Members, Reviews } from "./review-panels";
 import { date, Empty, ErrorState, Loading, Modal, Status } from "./ui";
 
@@ -109,11 +110,16 @@ export function Workspace({
   const [diff, setDiff] = useState<Difference | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [members, setMembers] = useState(false);
+  const [runReview, setRunReview] = useState(false);
+  const [chosenReview, setChosenReview] = useState(initialReview);
+  const findingSequence = useRef(0);
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [panel, setPanel] = useState<"comments" | "reviews">(
     initialReview ? "reviews" : "comments",
   );
-  const [mobile, setMobile] = useState<"files" | "editor" | "details">("files");
+  const [mobile, setMobile] = useState<"files" | "editor" | "details">(
+    initialReview ? "details" : "files",
+  );
   const [showFiles, setShowFiles] = useState(true),
     [showDetails, setShowDetails] = useState(true);
   const [line, setLine] = useState<Lines>({ startLine: 1, endLine: 1 });
@@ -208,6 +214,7 @@ export function Workspace({
     setDrafts([]);
     setRemote({});
     setHistorical(null);
+    setRunReview(false);
     setDiff(null);
     setConflict(null);
     setRevoked(true);
@@ -219,7 +226,8 @@ export function Workspace({
   function refreshWorkspace(event?: WorkspaceEvent) {
     if (accessLost.current) return;
     const belongs = ({ queryKey }: { queryKey: readonly unknown[] }) => {
-      if (!scopedQuery(queryKey)) return false;
+      if (!scopedQuery(queryKey) || queryKey[1] === "review-options")
+        return false;
       if (!event) return true;
       if (event.kind.startsWith("comment:"))
         return (
@@ -270,6 +278,18 @@ export function Workspace({
   const live = useRealtime(id, {
     reconcile: refreshWorkspace,
     revoke: clearAccess,
+    review: (event) => {
+      if (accessLost.current) return;
+      const options = { cancelRefetch: false };
+      void cache.invalidateQueries({ queryKey: [base, "reviews"] }, options);
+      void cache.invalidateQueries(
+        {
+          queryKey: [`${base}/reviews/${event.reviewId}`],
+        },
+        options,
+      );
+      void cache.invalidateQueries({ queryKey: ["dashboard"] }, options);
+    },
   });
   const { publish } = live;
   const dirtyCode =
@@ -356,6 +376,7 @@ export function Workspace({
   }, [anyDirty]);
 
   function activate(fileId: string) {
+    findingSequence.current++;
     setSelected(fileId);
     setPointer({ cursor: { line: 1, column: 1 } });
     setHistorical(null);
@@ -503,18 +524,34 @@ export function Workspace({
       setDialog(null);
     }
   }
+  function chooseReview(reviewId: string) {
+    findingSequence.current++;
+    setChosenReview(reviewId);
+    setHistorical(null);
+    setJump(undefined);
+    const url = new URL(window.location.href);
+    if (reviewId) url.searchParams.set("review", reviewId);
+    else url.searchParams.delete("review");
+    window.history.replaceState(null, "", url);
+  }
   async function finding(reviewId: string, item: ReviewFinding) {
+    const pending = ++findingSequence.current;
     try {
       const result = await auth.api<{ fileId: string; revision: Revision }>(
         `${base}/reviews/${reviewId}/files/${item.fileId}`,
       );
       const existing = drafts.find((x) => x.file.id === item.fileId);
+      const file =
+        existing?.file ??
+        (await auth.api<FileData>(`${base}/files/${item.fileId}`));
+      if (accessLost.current || findingSequence.current !== pending) return;
       if (existing) activate(item.fileId);
-      else openData(await auth.api<FileData>(`${base}/files/${item.fileId}`));
+      else openData(file);
       setHistorical(result);
       setJump({ startLine: item.startLine, endLine: item.endLine });
     } catch (error) {
-      setError(error);
+      if (!accessLost.current && findingSequence.current === pending)
+        setError(error);
     }
   }
   function exportDraft(source: string) {
@@ -664,6 +701,7 @@ export function Workspace({
           </div>
           <div className="editor-body">
             <Editor
+              key={`${selected}/${view ? "revision-" + view.version : "draft"}`}
               id={`${id}/${selected}/${view ? "revision-" + view.version : "draft"}`}
               language={view?.language ?? current.language}
               source={view?.source ?? current.source}
@@ -732,7 +770,8 @@ export function Workspace({
       {panel === "reviews" ? (
         <Reviews
           base={base}
-          initial={initialReview}
+          selected={chosenReview ?? ""}
+          select={chooseReview}
           openFinding={(review, item) => void finding(review, item)}
         />
       ) : revision ? (
@@ -779,6 +818,15 @@ export function Workspace({
           <Status value={session.data.status} />
         </div>
         <div className="actions">
+          {writable && (
+            <button
+              className="primary"
+              disabled={save.isPending}
+              onClick={() => setRunReview(true)}
+            >
+              <GitPullRequest size={15} /> Run AI Review
+            </button>
+          )}
           <button onClick={() => setMembers(true)}>
             <Users size={15} /> Members
           </button>
@@ -799,6 +847,24 @@ export function Workspace({
           )}
         </div>
       </div>
+      {runReview && writable && (
+        <RunReview
+          base={base}
+          activeFile={selected}
+          drafts={drafts}
+          close={() => setRunReview(false)}
+          saveDraft={(item) => save.mutateAsync(item)}
+          accepted={(reviewId) => {
+            if (accessLost.current) return;
+            setRunReview(false);
+            chooseReview(reviewId);
+            setPanel("reviews");
+            setShowDetails(true);
+            setMobile("details");
+            toast.success("AI review accepted");
+          }}
+        />
+      )}
       <div className="live-bar">
         <span role="status" aria-label="Realtime connection">
           {live.connection}

@@ -1,3 +1,5 @@
+import type { ReviewStatus } from "./core.js";
+
 export type WorkspaceChange =
   | "session:updated"
   | "session:archived"
@@ -56,7 +58,15 @@ export interface ClientEvents {
   "session:leave": (ack: SocketAck) => void;
   "activity:update": (input: ActivityInput | null, ack?: SocketAck) => void;
 }
+export interface ReviewChanged {
+  id: string;
+  sessionId: string;
+  reviewId: string;
+  status: ReviewStatus;
+}
+
 export interface ServerEvents {
+  "review:changed": (event: ReviewChanged) => void;
   "workspace:changed": (event: WorkspaceEvent) => void;
   "presence:snapshot": (input: {
     sessionId: string;

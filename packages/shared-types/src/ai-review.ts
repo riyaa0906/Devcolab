@@ -135,3 +135,19 @@ export interface AIReviewAcceptance {
   reviewId: string;
   status: ReviewStatus;
 }
+
+export interface AIReviewOptions {
+  maxFiles: number;
+  maxBytes: number;
+  maxFileBytes: number;
+  maxTokens: number;
+  maxAgents: number;
+  outputTokens: number;
+  files: {
+    fileId: string;
+    path: string;
+    version: number;
+    sourceBytes: number;
+    pathBytes: number;
+  }[];
+}

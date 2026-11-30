@@ -19,12 +19,16 @@ class FixtureProvider:
     name: ProviderName = "groq"
     model = "deterministic-fixture"
 
+    def __init__(self, delay: float = 0.12) -> None:
+        self.delay = delay
+
     async def generate(self, system: str, source: str, tokens: int) -> Generation:
         if tokens != 768:
             raise ProviderError("INVALID_REQUEST")
-        file = json.loads(source)["files"][0]
+        files = json.loads(source)["files"]
+        file = next((item for item in files if item["language"] == "python"), files[0])
         contents = "\n".join(file["lines"])
-        await asyncio.sleep(0.12)
+        await asyncio.sleep(self.delay)
         if "all-fail" in contents or (
             "partial" in contents and system.startswith("Review input validation")
         ):
@@ -70,7 +74,10 @@ def main() -> None:
         )
         app = create_app(settings)
     else:
-        app = create_app(settings, Workflow(settings, {"groq": FixtureProvider()}))
+        delay = (
+            3.25 if os.environ.get("DEVCOLAB_WORKER_TEST_MODE") == "browser" else 0.12
+        )
+        app = create_app(settings, Workflow(settings, {"groq": FixtureProvider(delay)}))
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()

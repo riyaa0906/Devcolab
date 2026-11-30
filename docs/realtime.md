@@ -49,3 +49,9 @@ PLAYWRIGHT_PRODUCTION=1 pnpm test:e2e
 ```
 
 The realtime integration suite binds two independent Socket.IO HTTP servers to free loopback ports and uses the actual Redis adapter. Both test suites use disposable PostgreSQL databases and unique Redis namespaces. The browser suite runs on ports 3002 and 4000. Set `DEVCOLAB_REALTIME_SCREENSHOTS=1` to capture the collaboration demonstrations.
+
+## Review lifecycle hints
+
+`review:changed` carries an opaque event ID, workspace ID, review ID and persisted review status. Each collaboration server checks committed PostgreSQL review rows during periodic validation for connected workspace rooms. It compares status, progress and execution ID and issues a hint when the observed state changes. The comparison is local to each socket. The existing Redis adapter continues to coordinate workspace presence and membership invalidation across instances.
+
+Delivery uses the shared session-row lock and rechecks authentication and current membership before emitting. No upstream text, source, credentials, findings or execution identifiers are sent. Browser clients filter the session, deduplicate event IDs and invalidate authorized REST queries. Hints can coalesce or be missed and never overwrite REST state. Initial connection, reconnect and bounded polling recover the current persisted state. Terminal hints can occur only after the result transaction commits. Intermediate LangGraph agent progress is not carried by this transport.

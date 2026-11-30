@@ -118,3 +118,5 @@ Observed quality limitations include semantically duplicate findings with differ
 ## Background worker integration
 
 The Phase 8 worker uses this endpoint and supplies optional `attemptLimit` and `outputTokenLimit` fields. These can only lower the service's configured limits. Attempt responses carry measured start and completion timestamps. See the [background worker guide](review-worker.md) for dispatch, fencing, persistence and progress limitations.
+
+Phase 9 displays persisted review outcomes in the workspace. Lifecycle hints originate from committed PostgreSQL state. FastAPI continues to return terminal results to the worker, and agent cards derive their information from persisted attempts. See the [workspace guide](frontend.md#run-an-ai-review).

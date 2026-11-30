@@ -1025,3 +1025,54 @@ label small,
 .workspace-frame {
   height: calc(100dvh - 252px);
 }
+
+.review-config fieldset {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+}
+.review-config legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+.review-checklist {
+  display: grid;
+  gap: 0.25rem;
+  max-height: min(25vh, 13rem);
+  overflow: auto;
+}
+.review-checklist label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.review-checklist input[type="checkbox"] {
+  width: auto;
+  margin-top: 0.22rem;
+  accent-color: var(--accent);
+}
+.review-config small,
+.review-checklist small,
+.review-attempt {
+  display: block;
+  color: var(--muted);
+}
+.review-status,
+.review-agent {
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.review-status p {
+  margin: 0.4rem 0;
+}
+.review-finding-line {
+  background-color: color-mix(in srgb, #9374ff 24%, transparent);
+  border-inline-start: 2px solid #9374ff;
+}

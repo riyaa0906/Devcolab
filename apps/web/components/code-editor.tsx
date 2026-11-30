@@ -143,13 +143,20 @@ export function CodeEditor({
   }, [instance, marks, id]);
   useEffect(() => {
     if (!instance || !jump) return;
-    instance.setSelection({
+    const range = {
       startLineNumber: jump.startLine,
       startColumn: 1,
       endLineNumber: jump.endLine,
       endColumn: 1,
-    });
+    };
+    const decorations = instance.createDecorationsCollection([
+      {
+        range,
+        options: { isWholeLine: true, className: "review-finding-line" },
+      },
+    ]);
     instance.revealLineInCenter(jump.startLine);
+    return () => decorations.clear();
   }, [instance, jump, id]);
   useEffect(() => {
     if (!instance) return;

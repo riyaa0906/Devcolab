@@ -14,6 +14,12 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import {
+  agentLabels,
+  inProgress,
+  reviewAgents,
+  reviewMessage,
+} from "../lib/ai-review";
 import { queryString } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { Lines } from "./code-editor";
@@ -398,89 +404,34 @@ export function Comments({
 }
 
 const severityValues = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
-const agentValues = [
-  "BUG_DETECTION",
-  "SECURITY_ANALYSIS",
-  "CODE_QUALITY",
-  "TEST_GENERATION",
-];
 export function Reviews({
   base,
-  initial,
+  selected,
+  select,
   openFinding,
 }: {
   base: string;
-  initial?: string;
+  selected: string;
+  select(reviewId: string): void;
   openFinding(reviewId: string, finding: ReviewFinding): void;
 }) {
   const auth = useAuth();
-  const [selected, setSelected] = useState(initial ?? ""),
-    [severity, setSeverity] = useState(""),
-    [agent, setAgent] = useState(""),
-    [fileId, setFile] = useState(""),
-    [offset, setOffset] = useState(0),
-    [reviewOffset, setReviewOffset] = useState(0),
-    [agentOffset, setAgentOffset] = useState(0);
+  const [reviewOffset, setReviewOffset] = useState(0);
   const reviews = useQuery({
     queryKey: [base, "reviews", reviewOffset],
     queryFn: ({ signal }) =>
       auth.api<Page<ReviewSummary>>(`${base}/reviews?offset=${reviewOffset}`, {
         signal,
       }),
+    refetchInterval: 12000,
   });
   const current = selected || reviews.data?.items[0]?.id;
-  const reviewPath = `${base}/reviews/${current}`;
-  const detail = useQuery({
-    queryKey: [reviewPath],
-    enabled: !!current,
-    queryFn: ({ signal }) => auth.api<ReviewDetail>(reviewPath, { signal }),
-  });
-  const agents = useQuery({
-    queryKey: [reviewPath, "agents", agentOffset],
-    enabled: !!current,
-    queryFn: ({ signal }) =>
-      auth.api<Page<AgentExecution>>(
-        `${reviewPath}/agents?offset=${agentOffset}`,
-        { signal },
-      ),
-  });
-  const files = useQuery({
-    queryKey: [reviewPath, "files"],
-    enabled: !!current,
-    queryFn: async ({ signal }) => {
-      const results: ReviewedFile[] = [];
-      let next: number | null = 0;
-      while (next !== null) {
-        const page: Page<ReviewedFile> = await auth.api(
-          `${reviewPath}/files?limit=100&offset=${next}`,
-          { signal },
-        );
-        results.push(...page.items);
-        next = page.page.nextOffset;
-      }
-      return results;
-    },
-  });
-  const findings = useQuery({
-    queryKey: [reviewPath, "findings", severity, agent, fileId, offset],
-    enabled: !!current,
-    queryFn: ({ signal }) =>
-      auth.api<Page<ReviewFinding>>(
-        `${reviewPath}/findings${queryString({ severity, agent, fileId, offset })}`,
-        { signal },
-      ),
-  });
   if (reviews.isPending) return <Loading label="Loading review history…" />;
   if (reviews.error)
     return (
       <ErrorState error={reviews.error} retry={() => void reviews.refetch()} />
     );
-  if (!current)
-    return (
-      <Empty>
-        No stored AI reviews for this session. New review execution is planned.
-      </Empty>
-    );
+  if (!current) return <Empty>No AI reviews yet.</Empty>;
   return (
     <div className="panel-content">
       <h3>Review history</h3>
@@ -488,14 +439,9 @@ export function Reviews({
         Stored review
         <select
           value={current}
-          onChange={(e) => {
-            setSelected(e.target.value);
-            setFile("");
-            setOffset(0);
-            setAgentOffset(0);
-          }}
+          onChange={(event) => select(event.target.value)}
         >
-          {!reviews.data.items.some((r) => r.id === current) && (
+          {!reviews.data.items.some((review) => review.id === current) && (
             <option value={current}>Selected review</option>
           )}
           {reviews.data.items.map((review) => (
@@ -509,140 +455,293 @@ export function Reviews({
         offset={reviewOffset}
         next={reviews.data.page.nextOffset}
         move={(value) => {
-          setSelected("");
-          setFile("");
-          setOffset(0);
-          setAgentOffset(0);
+          select("");
           setReviewOffset(value);
         }}
       />
-      {detail.isPending ? (
-        <Loading />
-      ) : detail.error ? (
-        <ErrorState error={detail.error} retry={() => void detail.refetch()} />
-      ) : (
-        <>
-          <Status value={detail.data.status} />
+      <ReviewResult
+        key={current}
+        path={`${base}/reviews/${current}`}
+        openFinding={(item) => openFinding(current, item)}
+      />
+    </div>
+  );
+}
+
+function ReviewResult({
+  path,
+  openFinding,
+}: {
+  path: string;
+  openFinding(finding: ReviewFinding): void;
+}) {
+  const auth = useAuth();
+  const [severity, setSeverity] = useState("");
+  const [agent, setAgent] = useState("");
+  const [fileId, setFile] = useState("");
+  const [offset, setOffset] = useState(0);
+  const detail = useQuery({
+    queryKey: [path],
+    queryFn: ({ signal }) => auth.api<ReviewDetail>(path, { signal }),
+    refetchInterval: (query) =>
+      inProgress(query.state.data?.status) ? 5000 : false,
+  });
+  const terminal = !!detail.data && !inProgress(detail.data.status);
+  const agents = useQuery({
+    queryKey: [path, "agents"],
+    enabled: terminal,
+    queryFn: ({ signal }) =>
+      auth.api<Page<AgentExecution>>(`${path}/agents?limit=100`, { signal }),
+  });
+  const files = useQuery({
+    queryKey: [path, "files"],
+    enabled: terminal,
+    queryFn: async ({ signal }) => {
+      const results: ReviewedFile[] = [];
+      let next: number | null = 0;
+      while (next !== null) {
+        const page: Page<ReviewedFile> = await auth.api(
+          `${path}/files?limit=100&offset=${next}`,
+          { signal },
+        );
+        results.push(...page.items);
+        next = page.page.nextOffset;
+      }
+      return results;
+    },
+  });
+  const findings = useQuery({
+    queryKey: [path, "findings", severity, agent, fileId, offset],
+    enabled: terminal,
+    queryFn: ({ signal }) =>
+      auth.api<Page<ReviewFinding>>(
+        `${path}/findings${queryString({ severity, agent, fileId, offset })}`,
+        { signal },
+      ),
+  });
+  if (detail.isPending) return <Loading label="Loading review status…" />;
+  if (detail.error)
+    return (
+      <ErrorState error={detail.error} retry={() => void detail.refetch()} />
+    );
+  const review = detail.data;
+  const total = review.findings.reduce((sum, item) => sum + item.count, 0);
+  return (
+    <>
+      <section aria-label="Review status" className="review-status">
+        <Status value={review.status} />
+        <p aria-live="polite">
+          {reviewMessage(review.status, review.progress, review.failure)}
+        </p>
+        {terminal && (
+          <p>
+            {total} {total === 1 ? "finding" : "findings"}
+          </p>
+        )}
+        {terminal && (
           <div className="tags">
-            {detail.data.findings.map((x) => (
-              <span key={x.severity}>
-                <Status value={x.severity} />
-                {x.count}
+            {review.findings.map((item) => (
+              <span key={item.severity}>
+                <Status value={item.severity} />
+                {item.count}
               </span>
             ))}
           </div>
-        </>
-      )}
-      <h3>Agent executions</h3>
-      {agents.error ? (
-        <ErrorState error={agents.error} retry={() => void agents.refetch()} />
-      ) : agents.isPending ? (
-        <Loading />
-      ) : (
-        <>
-          {agents.data.items.map((x) => (
-            <div className="row" key={x.id}>
-              <span>
-                {x.type.toLowerCase().replaceAll("_", " ")}
-                <small>Attempt {x.attempt}</small>
-              </span>
-              <Status value={x.status} />
-            </div>
-          ))}
-          <Pager
-            offset={agentOffset}
-            next={agents.data.page.nextOffset}
-            move={setAgentOffset}
-          />
-        </>
-      )}
-      <h3>Findings</h3>
-      <div className="stack">
-        <label>
-          Severity
-          <select
-            value={severity}
-            onChange={(e) => {
-              setSeverity(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">All severities</option>
-            {severityValues.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Agent type
-          <select
-            value={agent}
-            onChange={(e) => {
-              setAgent(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">All agents</option>
-            {agentValues.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Reviewed file
-          <select
-            value={fileId}
-            onChange={(e) => {
-              setFile(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">All files</option>
-            {files.data?.map((x) => (
-              <option key={x.fileId} value={x.fileId}>
-                {x.revision.path}
-              </option>
-            ))}
-          </select>
-        </label>
-        {files.error && (
-          <ErrorState error={files.error} retry={() => void files.refetch()} />
         )}
-      </div>
-      {findings.error ? (
-        <ErrorState
-          error={findings.error}
-          retry={() => void findings.refetch()}
-        />
-      ) : findings.isPending ? (
-        <Loading />
-      ) : (
-        <>
-          {findings.data.items.length === 0 && (
-            <Empty>No findings match the selected filters.</Empty>
-          )}
-          {findings.data.items.map((x) => (
-            <article className="discussion" key={x.id}>
-              <Status value={x.severity} />
-              <h3>{x.title}</h3>
-              <p className="plain">{x.explanation}</p>
-              {x.remediation && <p className="plain muted">{x.remediation}</p>}
-              <button
-                className="link-button"
-                onClick={() => openFinding(current, x)}
-              >
-                Revision {x.reviewedFile.version} · lines {x.startLine}–
-                {x.endLine}
-              </button>
-            </article>
-          ))}
-          <Pager
-            offset={offset}
-            next={findings.data.page.nextOffset}
-            move={setOffset}
+      </section>
+      <section aria-label="Agent executions" className="stack">
+        <h3>Agent executions</h3>
+        {agents.error && (
+          <ErrorState
+            error={agents.error}
+            retry={() => void agents.refetch()}
           />
+        )}
+        {terminal && agents.isPending && <Loading />}
+        {(!terminal || agents.data) &&
+          reviewAgents.map((type) => {
+            const attempts =
+              agents.data?.items.filter((entry) => entry.type === type) ?? [];
+            const selected = review.selectedAgents?.length
+              ? review.selectedAgents.includes(type)
+              : attempts.length > 0;
+            const last = attempts.at(-1);
+            return (
+              <div className="review-agent" key={type}>
+                <div className="row">
+                  <strong>{agentLabels[type]}</strong>
+                  <Status
+                    value={
+                      last
+                        ? last.failure === "TIMEOUT" ||
+                          last.failure === "REVIEW_DEADLINE"
+                          ? "TIMED_OUT"
+                          : last.status
+                        : !selected
+                          ? "NOT_SELECTED"
+                          : terminal
+                            ? "NO_RECORDED_ATTEMPT"
+                            : "WAITING_FOR_RESULTS"
+                    }
+                  />
+                </div>
+                {attempts.map((attempt) => (
+                  <small key={attempt.id} className="review-attempt">
+                    Attempt {attempt.attempt} · {attempt.status.toLowerCase()}
+                    {attempt.durationMs != null &&
+                      ` · ${attempt.durationMs} ms`}
+                    {attempt.provider &&
+                      ` · ${attempt.provider} / ${attempt.model}`}
+                    {attempt.failure &&
+                      ` · ${attempt.failure.toLowerCase().replaceAll("_", " ")}`}
+                  </small>
+                ))}
+              </div>
+            );
+          })}
+      </section>
+      {terminal && (
+        <>
+          <h3>Findings</h3>
+          {total > 0 && (
+            <div className="stack">
+              <label>
+                Severity
+                <select
+                  value={severity}
+                  onChange={(event) => {
+                    setSeverity(event.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="">All severities</option>
+                  {severityValues.map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Agent type
+                <select
+                  value={agent}
+                  onChange={(event) => {
+                    setAgent(event.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="">All agents</option>
+                  {reviewAgents.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Reviewed file
+                <select
+                  value={fileId}
+                  onChange={(event) => {
+                    setFile(event.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="">All files</option>
+                  {files.data?.map((file) => (
+                    <option key={file.fileId} value={file.fileId}>
+                      {file.revision.path}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {files.error && (
+                <ErrorState
+                  error={files.error}
+                  retry={() => void files.refetch()}
+                />
+              )}
+            </div>
+          )}
+          {findings.error ? (
+            <ErrorState
+              error={findings.error}
+              retry={() => void findings.refetch()}
+            />
+          ) : findings.isPending ? (
+            <Loading />
+          ) : (
+            <>
+              {!findings.data.items.length && (
+                <Empty>
+                  {total
+                    ? "No findings match the selected filters."
+                    : review.status === "COMPLETED"
+                      ? "Review completed with no findings."
+                      : "No findings are available for this review."}
+                </Empty>
+              )}
+              {findings.data.items.map((item) => (
+                <article className="discussion" key={item.id}>
+                  <div className="tags">
+                    <Status value={item.severity} />
+                    <span>{item.category}</span>
+                  </div>
+                  <h3>{item.title}</h3>
+                  <small>
+                    {
+                      files.data?.find((file) => file.fileId === item.fileId)
+                        ?.revision.path
+                    }
+                    {files.data?.some((file) => file.fileId === item.fileId) &&
+                      " · "}
+                    {[
+                      ...new Set(
+                        item.provenance?.map((x) => x.agent) ?? [
+                          item.agentRun.type,
+                        ],
+                      ),
+                    ]
+                      .map((type) => agentLabels[type])
+                      .join(", ")}
+                  </small>
+                  <p className="plain">{item.explanation}</p>
+                  {item.remediation && (
+                    <>
+                      <p className="plain muted">{item.remediation}</p>
+                      <button
+                        onClick={() =>
+                          void navigator.clipboard
+                            .writeText(item.remediation!)
+                            .then(
+                              () => toast.success("Remediation copied"),
+                              () => toast.error("Could not copy remediation"),
+                            )
+                        }
+                      >
+                        Copy remediation
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className="link-button"
+                    onClick={() => openFinding(item)}
+                  >
+                    Revision {item.reviewedFile.version} · lines{" "}
+                    {item.startLine}–{item.endLine}
+                  </button>
+                </article>
+              ))}
+              {total > 0 && (
+                <Pager
+                  offset={offset}
+                  next={findings.data.page.nextOffset}
+                  move={setOffset}
+                />
+              )}
+            </>
+          )}
         </>
       )}
-    </div>
+    </>
   );
 }

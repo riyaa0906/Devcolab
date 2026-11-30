@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   createServer,
   type IncomingMessage,
@@ -87,10 +88,28 @@ function attachRealtime(
   const config = realtimeSettings(process.env);
   const prefix = `${namespace}:realtime`;
   const limit = realtimeLimits(redis, prefix);
-  const pub = redis.duplicate({ lazyConnect: false });
-  const sub = redis.duplicate({ lazyConnect: false });
-  pub.on("error", () => {});
-  sub.on("error", () => {});
+  const adapterCommands = new Set([
+    "publish",
+    "subscribe",
+    "psubscribe",
+    "unsubscribe",
+    "punsubscribe",
+  ]);
+  const adapterConnection = () => {
+    const connection = redis.duplicate({ lazyConnect: false });
+    connection.on("error", () => {});
+    const send = connection.sendCommand.bind(connection);
+    connection.sendCommand = (command, stream) => {
+      // The adapter does not await these Pub/Sub commands. Keep a handler on
+      // their original promises so an outage or shutdown cannot crash the API.
+      if (adapterCommands.has(command.name))
+        void command.promise.catch(() => {});
+      return send(command, stream);
+    };
+    return connection;
+  };
+  const pub = adapterConnection();
+  const sub = adapterConnection();
   const online = () =>
     pub.status === "ready" &&
     sub.status === "ready" &&
@@ -175,13 +194,19 @@ function attachRealtime(
     return new Map(rows.map((x) => [x.id, x.userId]));
   }
 
-  async function deliver(id: string, event?: WorkspaceEvent) {
+  const reviewVersions = new WeakMap<Client, Map<string, string>>();
+  async function deliver(
+    id: string,
+    event?: WorkspaceEvent,
+    checkReviews = false,
+  ) {
     if (closing || !online()) return;
     const local = [...io.sockets.sockets.values()].filter(
       (socket) => socket.data.room === id,
     );
     if (!local.length) return;
-    const cluster = event ? [] : await io.in(roomName(id)).fetchSockets();
+    const cluster =
+      event || checkReviews ? [] : await io.in(roomName(id)).fetchSockets();
     await db.$transaction(
       async (tx) => {
         await lockReviewSession(tx, id, "read");
@@ -218,7 +243,7 @@ function attachRealtime(
         roles.set(session.ownerId, "OWNER");
         const presence = new Map<string, ParticipantPresence>();
         const now = Date.now();
-        if (!event) {
+        if (!event && !checkReviews) {
           for (const { data } of cluster) {
             const role = roles.get(data.userId);
             if (
@@ -247,6 +272,20 @@ function attachRealtime(
               });
           }
         }
+        // Read committed lifecycle state under the same membership lock as delivery.
+        const reviews = checkReviews
+          ? await tx.aIReview.findMany({
+              where: { sessionId: id, submissionKey: { not: null } },
+              orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+              take: 40,
+              select: {
+                id: true,
+                status: true,
+                progress: true,
+                executionId: true,
+              },
+            })
+          : undefined;
         for (const socket of local) {
           if (!socket.connected || socket.data.room !== id) continue;
           const { userId, sessionId, expiresAt } = socket.data;
@@ -260,8 +299,31 @@ function attachRealtime(
             continue;
           }
           // Enqueue delivery while the shared session-row lock still excludes a membership write.
+          if (reviews) {
+            const previous = reviewVersions.get(socket);
+            const current = new Map(
+              reviews.map((review) => [
+                review.id,
+                JSON.stringify([
+                  review.status,
+                  review.progress,
+                  review.executionId,
+                ]),
+              ]),
+            );
+            for (const review of reviews) {
+              if (previous?.get(review.id) !== current.get(review.id))
+                socket.emit("review:changed", {
+                  id: randomUUID(),
+                  sessionId: id,
+                  reviewId: review.id,
+                  status: review.status,
+                });
+            }
+            reviewVersions.set(socket, current);
+          }
           if (event) socket.emit("workspace:changed", event);
-          else
+          else if (!checkReviews)
             socket.volatile.emit("presence:snapshot", {
               sessionId: id,
               participants: [...presence.values()],
@@ -501,11 +563,10 @@ function attachRealtime(
   });
 
   // Refresh leases and verify receivers even when there is no workspace traffic.
-  let checking = false;
+  let checking: Promise<void> | undefined;
   const timer = setInterval(() => {
     if (checking || closing) return;
-    checking = true;
-    void (async () => {
+    checking = (async () => {
       try {
         const local = [...io.sockets.sockets.values()];
         if (!online()) {
@@ -516,6 +577,7 @@ function attachRealtime(
           db,
           local.map((x) => x.data),
         );
+        const reviewRooms = new Set<string>();
         for (const socket of local) {
           if (
             active.get(socket.data.sessionId) !== socket.data.userId ||
@@ -531,13 +593,24 @@ function attachRealtime(
             ))
           ) {
             socket.disconnect(true);
-          } else if (socket.data.room) schedule(socket.data.room);
+          } else if (socket.data.room) {
+            schedule(socket.data.room);
+            reviewRooms.add(socket.data.room);
+          }
+        }
+        const rooms = [...reviewRooms];
+        for (let offset = 0; offset < rooms.length; offset += 4) {
+          await Promise.allSettled(
+            rooms
+              .slice(offset, offset + 4)
+              .map((id) => deliver(id, undefined, true)),
+          );
         }
       } catch {
         for (const socket of io.sockets.sockets.values())
           socket.disconnect(true);
       } finally {
-        checking = false;
+        checking = undefined;
       }
     })();
   }, config.validationMs);
@@ -562,8 +635,12 @@ function attachRealtime(
       clearInterval(timer);
       for (const token of pending.values()) clearTimeout(token);
       pending.clear();
+      await checking;
       await io.close();
       await Promise.allSettled([...cleanup]);
+      // The Redis adapter queues unsubscribe commands when Socket.IO closes.
+      // Drain them before disconnecting the underlying subscriber.
+      if (sub.status === "ready") await sub.ping().catch(() => {});
       pub.disconnect();
       sub.disconnect();
     },

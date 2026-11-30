@@ -1,5 +1,10 @@
 import { reviewSettings } from "../reviews/settings.js";
-import { submission, submissionKey, submitReview } from "../reviews/submit.js";
+import {
+  reviewOptions,
+  submission,
+  submissionKey,
+  submitReview,
+} from "../reviews/submit.js";
 import {
   committedEvent,
   notify,
@@ -264,6 +269,10 @@ export function coreRoutes(
     ),
   );
 
+  router.get(
+    s + "/review-options",
+    scoped("contribute", "read", (scope) => reviewOptions(scope, reviews)),
+  );
   router.post(
     s + "/reviews",
     edit(

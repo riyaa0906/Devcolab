@@ -43,6 +43,7 @@ const env = {
   AUTH_TEST_RUN: database,
   NODE_ENV: "test",
   DEVCOLAB_REVIEW_TEST_MODE: liveReview ? "live" : "deterministic",
+  DEVCOLAB_BROWSER_REVIEWS: suite === "browser" ? "1" : "0",
 };
 
 function run(command, args, options = {}) {
@@ -71,7 +72,10 @@ postgres(`CREATE DATABASE "${database}"`);
 try {
   run("pnpm", ["db:deploy"], { env });
   if (suite !== "auth") run("pnpm", ["db:seed"], { env });
-  if (suite === "browser") run("pnpm", ["exec", "playwright", "test"], { env });
+  if (suite === "browser")
+    run("pnpm", ["exec", "playwright", "test", ...process.argv.slice(3)], {
+      env,
+    });
   else
     run(
       "pnpm",

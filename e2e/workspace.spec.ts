@@ -670,3 +670,314 @@ test("collaboration reconnects through HTTP refresh and disconnects after REST l
     },
   );
 });
+
+async function reviewPhoto(page: Page, name: string) {
+  if (process.env.DEVCOLAB_REVIEW_SCREENSHOTS === "1")
+    await page.screenshot({
+      path: `${demonstration}/review-${name}.png`,
+      animations: "disabled",
+      fullPage: true,
+      style: "[data-sonner-toaster] { visibility: hidden !important; }",
+    });
+}
+
+async function reviewFile(
+  page: Page,
+  path: string,
+  language: string,
+  source: string,
+) {
+  await page.getByRole("button", { name: "Add file" }).click();
+  await page.getByLabel("Relative path").fill(path);
+  await page.getByLabel("Language").selectOption(language);
+  await page.getByLabel("Initial source").fill(source);
+  await page.getByRole("button", { name: "Create file" }).click();
+  await expect(page.locator(".editor-toolbar code")).toHaveText(path);
+}
+
+const reviewStatus = (page: Page) =>
+  page.getByRole("region", { name: "Review status" });
+const reviewDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Run AI Review" });
+const reviewButton = (page: Page) =>
+  page.getByRole("button", { name: "Run AI Review", exact: true });
+const creation = (page: Page) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/sessions\/[^/]+\/reviews$/.test(response.url()),
+  );
+
+test("AI review submits two saved files, updates a viewer, and preserves historical navigation", async ({
+  page,
+  browser,
+}) => {
+  await account(page, "Review Demo Owner");
+  const workspace = await session(page, "Text Utility Review");
+  await reviewFile(
+    page,
+    "src/parse.py",
+    "python",
+    "def parse(value):\n    return value.strip()\n",
+  );
+  await reviewFile(
+    page,
+    "src/format.ts",
+    "typescript",
+    "export const format = (s: string) => s.trim();\n",
+  );
+  const context = await browser.newContext({
+    baseURL: "http://127.0.0.1:3002",
+  });
+  try {
+    const viewer = await context.newPage();
+    const person = await account(viewer, "Review Demo Viewer");
+    await page.getByRole("button", { name: "Members", exact: true }).click();
+    await page.getByLabel("Member email").fill(person.email);
+    await page
+      .getByRole("combobox", { name: "Role", exact: true })
+      .selectOption("VIEWER");
+    await page.getByRole("button", { name: "Add member" }).click();
+    await expect(
+      page.getByRole("dialog").getByText(person.name, { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close dialog" }).click();
+    await viewer.goto(workspace);
+    await expect(connection(viewer)).toHaveText("Connected");
+    await expect(reviewButton(viewer)).toHaveCount(0);
+    await viewer.getByRole("button", { name: "AI history" }).click();
+    await expect(viewer.getByText("No AI reviews yet.")).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "src/parse.py", exact: true })
+      .click();
+    await typeSource(
+      page,
+      "def parse(value):\n    return value.lower().strip()\n",
+    );
+    await reviewButton(page).click();
+    const dialog = reviewDialog(page);
+    await expect(
+      dialog.getByText(/Selected files have unsaved changes/),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("checkbox", { name: "Test Generation" }),
+    ).toBeChecked();
+    await dialog.getByRole("checkbox", { name: "Test Generation" }).uncheck();
+    await dialog.getByRole("button", { name: "Select eligible files" }).click();
+    await expect(dialog.getByText("Files · 2 selected")).toBeVisible();
+    await reviewPhoto(page, "configuration");
+    const accepted = creation(page);
+    await dialog
+      .getByRole("button", { name: "Review saved revisions", exact: true })
+      .click();
+    expect((await accepted).status()).toBe(202);
+    await expect(page).toHaveURL(/\?review=[a-f0-9-]+$/);
+    await expect(reviewStatus(page)).toContainText(
+      /Accepted|Queued|Review is running/,
+    );
+    await reviewPhoto(page, "in-progress");
+    await expect(reviewStatus(viewer)).toContainText("Review completed.", {
+      timeout: 15000,
+    });
+    await expect(reviewStatus(page)).toContainText("1 finding", {
+      timeout: 15000,
+    });
+    await expect(
+      page.getByText("deterministic-fixture", { exact: false }).first(),
+    ).toBeVisible();
+    await expect(page.getByText("not selected", { exact: true })).toBeVisible();
+    await reviewPhoto(page, "completed");
+    await page.getByLabel("Severity").selectOption("CRITICAL");
+    await expect(
+      page.getByText("No findings match the selected filters."),
+    ).toBeVisible();
+    await page.getByLabel("Severity").selectOption("MEDIUM");
+    await expect(
+      page.getByText("Bug Detection, Code Quality, Security Analysis"),
+    ).toBeVisible();
+    await page
+      .getByRole("heading", { name: "Deterministic review" })
+      .scrollIntoViewIfNeeded();
+    await reviewPhoto(page, "findings");
+    await page.getByRole("button", { name: /Revision 1 · lines/ }).click();
+    await expect(page.locator(".editor-status")).toContainText(
+      "Historical revision 1",
+    );
+    await expect(page.locator(".review-finding-line").first()).toBeVisible();
+    await reviewPhoto(page, "highlight");
+    await page
+      .getByRole("button", { name: "Current revision", exact: true })
+      .click();
+    await expect(
+      page.getByText("Unsaved changes", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".editor-status")).toContainText("Revision 2");
+    await page.getByRole("button", { name: /Revision 1 · lines/ }).click();
+    await expect(page.locator(".editor-status")).toContainText(
+      "Historical revision 1",
+    );
+    await expect(page.locator(".view-lines")).not.toContainText("lower()");
+    await reviewPhoto(page, "historical");
+    await page.reload();
+    await expect(reviewStatus(page)).toContainText("Review completed.");
+    await page.getByRole("button", { name: "Toggle theme" }).click();
+    await reviewPhoto(page, "light-history");
+  } finally {
+    await context.close();
+  }
+});
+
+test("AI review restores partial results after pausing the socket and reloading", async ({
+  page,
+}) => {
+  await account(page, "Partial Review Owner");
+  await session(page, "Partial Review Example");
+  await reviewFile(
+    page,
+    "src/partial.py",
+    "python",
+    "# partial\ndef total(items):\n    return sum(items)\n",
+  );
+  await expect(connection(page)).toHaveText("Connected");
+  await page.getByRole("button", { name: "Pause live updates" }).click();
+  await reviewButton(page).click();
+  const accepted = creation(page);
+  await reviewDialog(page)
+    .getByRole("button", { name: "Submit review" })
+    .click();
+  expect((await accepted).status()).toBe(202);
+  await expect(page).toHaveURL(/\?review=[a-f0-9-]+$/);
+  await page.reload();
+  await expect(reviewStatus(page)).toContainText(
+    "Some agents did not complete.",
+    { timeout: 15000 },
+  );
+  await expect(
+    page
+      .getByRole("region", { name: "Agent executions" })
+      .getByText("failed", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Deterministic review" }),
+  ).toBeVisible();
+  await reviewPhoto(page, "partial");
+});
+
+test("AI review rejects a stale dialog selection and reuses the key after lost acceptance", async ({
+  page,
+  browser,
+}) => {
+  await account(page, "Revision Review Owner");
+  const workspace = await session(page, "Review Revision Checks");
+  await reviewFile(
+    page,
+    "src/check.ts",
+    "typescript",
+    "export const value = 1;\n",
+  );
+  const collaborator = await browser.newContext({
+    baseURL: "http://127.0.0.1:3002",
+  });
+  const peer = await collaborator.newPage();
+  try {
+    const editor = await account(peer, "Revision Review Colleague");
+    await page.getByRole("button", { name: "Members", exact: true }).click();
+    await page.getByLabel("Member email").fill(editor.email);
+    await page.getByRole("button", { name: "Add member" }).click();
+    await expect(
+      page.getByRole("dialog").getByText(editor.name, { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close dialog" }).click();
+    await reviewButton(page).click();
+    const dialog = reviewDialog(page);
+    await expect(dialog.getByText(/Saved revision 1/)).toBeVisible();
+    const sessionId = workspace.split("/").at(-1);
+    const listed = await page.request.get(
+      `${api}/sessions/${sessionId}/files`,
+      {
+        headers: { Origin: "http://127.0.0.1:3002" },
+      },
+    );
+    const fileId = (await listed.json()).items[0].id;
+    const saved = await peer.request.patch(
+      `${api}/sessions/${sessionId}/files/${fileId}`,
+      {
+        headers: { Origin: "http://127.0.0.1:3002", "X-DevColab-CSRF": "1" },
+        data: { expectedRevision: 1, source: "export const value = 2;\n" },
+      },
+    );
+    expect(saved.status()).toBe(200);
+    await dialog.getByRole("button", { name: "Submit review" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "A selected file changed.",
+    );
+    await dialog.getByRole("button", { name: "Close dialog" }).click();
+    await reviewButton(page).click();
+    await expect(dialog.getByText(/Saved revision 2/)).toBeVisible();
+
+    const keys: string[] = [];
+    let original = "";
+    await page.route("**/api/sessions/*/reviews", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length === 1) {
+        const response = await route.fetch();
+        expect(response.status()).toBe(202);
+        original = (await response.json()).reviewId;
+        await route.abort();
+      } else await route.continue();
+    });
+    await dialog.getByRole("button", { name: "Submit review" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("same selection");
+    await dialog.getByRole("button", { name: "Submit review" }).click();
+    await expect(reviewStatus(page)).toContainText("Review completed.", {
+      timeout: 15000,
+    });
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(page.url()).toContain(original);
+  } finally {
+    await collaborator.close();
+  }
+});
+
+test("AI review saves a dirty revision before acceptance and separates empty and failed reviews", async ({
+  page,
+}) => {
+  await account(page, "Review Outcomes Owner");
+  await session(page, "Independent Review Outcomes");
+  await reviewFile(page, "src/outcome.py", "python", "value = 1\n");
+  await typeSource(page, "# empty\nvalue = 2\n");
+  await reviewButton(page).click();
+  let response = creation(page);
+  await reviewDialog(page)
+    .getByRole("button", { name: "Save and review" })
+    .click();
+  const empty = await response;
+  expect(empty.status()).toBe(202);
+  expect(empty.request().postDataJSON().files[0].expectedRevision).toBe(2);
+  const emptyId = (await empty.json()).reviewId;
+  await expect(page).toHaveURL(new RegExp(emptyId));
+  await expect(page.locator(".editor-status")).toContainText("Revision 2");
+
+  await typeSource(page, "# all-fail\nvalue = 3\n");
+  await reviewButton(page).click();
+  response = creation(page);
+  await reviewDialog(page)
+    .getByRole("button", { name: "Save and review" })
+    .click();
+  const failed = await response;
+  expect(failed.status()).toBe(202);
+  const failedId = (await failed.json()).reviewId;
+  expect(failedId).not.toBe(emptyId);
+  await expect(reviewStatus(page)).toContainText("Review failed.", {
+    timeout: 18000,
+  });
+  await page
+    .getByRole("combobox", { name: "Stored review" })
+    .selectOption(emptyId);
+  await expect(
+    page.getByText("Review completed with no findings."),
+  ).toBeVisible();
+});

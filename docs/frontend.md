@@ -50,3 +50,13 @@ Drafts are also retained in the current account's in-memory query cache for shor
 ## Live workspace
 
 The workspace shows authorized online participants, saved-revision cursors, editing indicators and connection status. On reconnect it reconciles the current REST state without dropping unsaved drafts. See the [real-time guide](realtime.md) for test commands and cross-instance delivery guarantees.
+
+## Run an AI review
+
+Start the collaboration API, AI service and review worker as described in the [worker guide](review-worker.md). Owners and active reviewers can open **Run AI Review**, choose active files and select agents. The dialog displays the saved revision and estimated limits. **Review saved revisions** leaves drafts alone. **Save and review** first tries to save selected dirty tabs with optimistic revision checks. A conflict preserves the local draft and stops review submission. The server checks the displayed expected revisions again when it accepts the review.
+
+An ambiguous submission can be retried with the same file revisions and agents. The tab retains its request key in session storage until acceptance. The selected review is recorded in the workspace URL for refresh and sharing with authorized members. Socket.IO hints invalidate review queries. A visible history panel refreshes periodically, and the detail query polls while a review is queued or running.
+
+Agent cards show recorded attempts, including provider, model, duration and sanitized failure where available. While a review is active, the worker exposes review-level state and the cards wait for recorded results. Findings can be filtered by severity, agent and file. Selecting a source link opens the exact reviewed version in read-only Monaco and highlights its line range. The current editable tab and its draft remain available.
+
+Run `pnpm test:e2e -g 'AI review '` with DevColab PostgreSQL, Redis and the locked Python environment. It starts a local deterministic FastAPI fixture and a test-scoped worker. Use `pnpm build` and `PLAYWRIGHT_PRODUCTION=1` for the production browser scenarios. The fixture does not call external providers.

@@ -32,7 +32,7 @@ BullMQ transport jobs use one attempt. The database schedules retries for transi
 
 The additive migration stores submission identity, dispatch and lease metadata, budget reservations, agent execution and provider metadata, and finding provenance. The existing foreign keys continue to anchor findings to an exact reviewed file and a real attempt. Each consolidated finding has a unique fingerprint within its review. Its first origin is the primary foreign key for compatibility and the remaining validated origins are retained with attempt IDs in JSON. Agent filters match all origins. A timed-out graph maps to FAILED or PARTIAL depending on whether any agent completed. Agents that never invoked a provider have no fabricated attempt row.
 
-Review details expose persisted progress and sanitized failures. Acceptance, dispatch, running, retry deferral, budget deferral and terminal results reflect current database state. The worker does not expose intermediate agent progress. The FastAPI HTTP contract still returns terminal results. Python's in-process lifecycle events are not streamed, and agent started or retrying events are not synthesized from final outcomes. Phase 9 can bridge a future authenticated internal progress channel and publish member-scoped Socket.IO updates. Public progress broadcasts and frontend execution are outside this phase.
+Review details expose persisted progress and sanitized failures. Acceptance, dispatch, running, retry deferral, budget deferral and terminal results reflect current database state. The worker does not expose intermediate agent progress. The FastAPI HTTP contract still returns terminal results. Python's in-process lifecycle events are not streamed, and agent started or retrying events are not synthesized from final outcomes. Phase 9 publishes member-scoped Socket.IO hints from committed review state. These hints cover the review lifecycle. Agent cards display recorded attempts from the authorized API.
 
 ## Start and test
 
@@ -57,3 +57,9 @@ Live Groq execution through the complete worker pipeline remains unverified. Pha
 ```sh
 DEVCOLAB_APPROVE_LIVE_REVIEW=1 pnpm test:reviews:live
 ```
+
+## Workspace integration
+
+The [workspace interface](frontend.md#run-an-ai-review) now submits saved revisions and displays persisted status and findings. The worker's terminal FastAPI transport remains in place. Collaboration servers derive review-level freshness hints from committed PostgreSQL state.
+
+For an explicitly approved browser live check, start the normal services, confirm free Groq quota, enable the worker, and set `AI_PRIMARY_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-20b` and `AI_LIVE_ENABLED=true` in the AI service's ignored environment. Select only **Bug Detection** for one small synthetic file, such as a function that subtracts where it promises to add. Submit once. Set `AI_REVIEW_ATTEMPTS=1` for the worker to bound this check to one claim, and use the default 768 output-token ceiling. Keep other pending reviews out of the live queue before enabling execution. This browser check is opt-in and is separate from deterministic testing.

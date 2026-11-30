@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import type {
@@ -587,3 +587,71 @@ it("fails closed with an unavailable Redis adapter", async () => {
     await instance.close();
   }
 });
+
+it("delivers committed review hints across server instances only to current room members", async () => {
+  const creator = await account("review-hint-owner");
+  const reader = await account("review-hint-reader");
+  const other = await account("review-hint-other");
+  const makeSession = async (cookie: string) =>
+    (
+      await http(a, "post", "/sessions", cookie)
+        .send({ title: "Review signal fixture" })
+        .expect(201)
+    ).body.id as string;
+  const id = await makeSession(creator.cookie);
+  const otherId = await makeSession(other.cookie);
+  const scope = `/sessions/${id}`;
+  await http(a, "post", scope + "/members", creator.cookie)
+    .send({ email: reader.email, role: "VIEWER" })
+    .expect(201);
+  const file = (
+    await http(a, "post", scope + "/files", creator.cookie)
+      .send({ path: "signal.py", language: "python", source: "value = 1\n" })
+      .expect(201)
+  ).body.id;
+  const sockets = [
+    await connect(a, creator.cookie),
+    await connect(b, reader.cookie),
+    await connect(b, other.cookie),
+  ];
+  const [writer, member, outsider] = sockets;
+  try {
+    expect(await join(writer, id)).toEqual({ ok: true });
+    expect(await join(member, id)).toEqual({ ok: true });
+    expect(await join(outsider, id)).toMatchObject({ ok: false });
+    expect(await join(outsider, otherId)).toEqual({ ok: true });
+    const otherEvents: string[] = [];
+    const memberEvents: string[] = [];
+    const writerEvents: string[] = [];
+    writer.on("review:changed", (event) => writerEvents.push(event.reviewId));
+    outsider.on("review:changed", (event) => otherEvents.push(event.reviewId));
+    member.on("review:changed", (event) => memberEvents.push(event.reviewId));
+    const submit = async () =>
+      (
+        await http(a, "post", scope + "/reviews", creator.cookie)
+          .set("Idempotency-Key", randomUUID())
+          .send({
+            files: [{ fileId: file, expectedRevision: 1 }],
+            agents: ["BUG_DETECTION"],
+          })
+          .expect(202)
+      ).body.reviewId as string;
+    const first = await submit();
+    await expect.poll(() => memberEvents, { timeout: 7000 }).toContain(first);
+    const revoked = signal(member, "session:access-revoked");
+    await http(
+      a,
+      "delete",
+      scope + "/members/" + reader.id,
+      creator.cookie,
+    ).expect(204);
+    await revoked;
+    const next = await submit();
+    await expect.poll(() => writerEvents, { timeout: 7000 }).toContain(next);
+    expect(otherEvents).toEqual([]);
+    expect(memberEvents).toEqual([first]);
+    await http(b, "get", scope + "/reviews/" + next, reader.cookie).expect(403);
+  } finally {
+    sockets.forEach((socket) => socket.disconnect());
+  }
+}, 18000);

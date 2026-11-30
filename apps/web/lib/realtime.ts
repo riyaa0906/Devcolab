@@ -4,6 +4,7 @@ import type {
   ActivityInput,
   ClientEvents,
   ParticipantPresence,
+  ReviewChanged,
   ServerEvents,
   WorkspaceEvent,
 } from "@devcolab/shared-types";
@@ -37,6 +38,7 @@ export function participantColor(id: string) {
 
 type Handlers = {
   reconcile(event?: WorkspaceEvent): void;
+  review?(event: ReviewChanged): void;
   revoke(): void;
 };
 
@@ -159,6 +161,10 @@ export function useRealtime(sessionId: string, handlers: Handlers) {
     socket.on("workspace:changed", (event) => {
       if (joined && event.sessionId === sessionId && seen(event.id))
         latest.current.handlers.reconcile(event);
+    });
+    socket.on("review:changed", (event) => {
+      if (joined && !revoked && event.sessionId === sessionId && seen(event.id))
+        latest.current.handlers.review?.(event);
     });
     // Pub/Sub is best effort. A quiet visible tab periodically refreshes authoritative state.
     const fallback = setInterval(() => {

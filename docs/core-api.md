@@ -81,3 +81,5 @@ Every session-scoped operation locks the session row before checking current mem
 ## Asynchronous review submission
 
 `POST /api/sessions/:sessionId/reviews` accepts an explicit selection of active files with optional expected revisions and agent types. Contributor authorization, CSRF and write throttling apply. Send a stable `Idempotency-Key` for retries. HTTP 202 returns `{ reviewId, status }`, and existing review-history routes expose persisted outcomes and immutable reviewed sources. See the [worker guide](review-worker.md) for validation errors and examples of the request fields.
+
+`GET /api/sessions/:sessionId/review-options` is contributor-scoped. It returns active candidates with saved revision numbers and byte counts plus the configured selection and budget limits. It does not return source text. Submission revalidates the selected files, revisions and current limits under the write lock. Review detail also includes the selected agent types for new reviews.

@@ -17,3 +17,16 @@ Use `DEVCOLAB_REALTIME_SCREENSHOTS=1 pnpm test:e2e` to regenerate these captures
 - [New server revision notification](realtime-new-revision.png)
 - [Draft reconciliation](realtime-reconciliation.png)
 - [Disconnected workspace with a preserved draft](realtime-disconnected.png)
+
+## Phase 9 workspace AI reviews
+
+These captures use real application state from isolated PostgreSQL, Redis, BullMQ and FastAPI with a deterministic provider. Use `PLAYWRIGHT_PRODUCTION=1 DEVCOLAB_REVIEW_SCREENSHOTS=1 pnpm test:e2e -g 'AI review '` after building to regenerate them.
+
+- [Review configuration and unsaved-draft choices](review-configuration.png)
+- [Accepted or running review](review-in-progress.png)
+- [Completed review and agent attempts](review-completed.png)
+- [Findings and severity filters](review-findings.png)
+- [Monaco finding highlight](review-highlight.png)
+- [Historical source after a newer save](review-historical.png)
+- [Partial review result](review-partial.png)
+- [Persisted history in light theme](review-light-history.png)

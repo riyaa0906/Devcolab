@@ -66,3 +66,7 @@ The FastAPI service runs the [internal LangGraph review workflow](ai-review.md) 
 ## Phase 8 background review execution
 
 The [review worker](review-worker.md) reconciles durable PostgreSQL reviews into BullMQ and invokes the internal AI service asynchronously. Database leases fence concurrent executions, shared rolling reservations bound provider demand, and one result transaction commits attempts, provenance and terminal history.
+
+## Phase 9 workspace AI review
+
+The workspace submits explicit immutable revision selections through the existing authenticated asynchronous route. Collaboration servers observe committed lifecycle changes in PostgreSQL and provide membership-checked Socket.IO invalidation hints. The browser reads authoritative history through REST and uses bounded polling for recovery. Phase 9 adds no database migration.

@@ -1,3 +1,4 @@
+import type { AIReviewOptions } from "@devcolab/shared-types";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AuthError } from "../auth/errors.js";
@@ -149,4 +150,32 @@ export async function submitReview(
     })),
   });
   return { reviewId, status: "QUEUED" as const };
+}
+
+export async function reviewOptions(
+  { tx, sessionId }: Workspace,
+  settings: ReviewSettings,
+): Promise<AIReviewOptions> {
+  const files = await tx.$queryRaw<AIReviewOptions["files"]>`
+    SELECT f.id AS "fileId", r.path, r.version,
+      octet_length(r.source) AS "sourceBytes", octet_length(r.path) AS "pathBytes"
+    FROM "CodeFile" f
+    CROSS JOIN LATERAL (
+      SELECT path, version, source, language FROM "FileRevision"
+      WHERE "sessionId" = f."sessionId" AND "fileId" = f.id
+      ORDER BY version DESC LIMIT 1
+    ) r
+    WHERE f."sessionId" = ${sessionId}::uuid AND f."archivedAt" IS NULL
+      AND r.language = ANY(${[...languages]}::text[])
+    ORDER BY r.path, f.id
+  `;
+  return {
+    maxFiles: 8,
+    maxBytes: settings.maxBytes,
+    maxFileBytes: 24000,
+    maxTokens: Math.min(settings.tokensPerMinute, settings.tokensPerDay),
+    maxAgents: Math.min(4, settings.requestsPerMinute, settings.requestsPerDay),
+    outputTokens: settings.outputTokens,
+    files,
+  };
 }

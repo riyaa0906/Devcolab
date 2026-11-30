@@ -76,6 +76,7 @@ export interface ReviewSummary {
   completedAt: Timestamp | null;
 }
 export interface ReviewDetail extends ReviewSummary {
+  selectedAgents?: AgentType[];
   progress?: string | null;
   failure?: string | null;
   findings: { severity: Severity; count: number }[];

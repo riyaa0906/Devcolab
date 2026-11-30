@@ -143,3 +143,7 @@ Open `http://127.0.0.1:3002` after running `pnpm dev`. DevColab includes account
 ## Real-time collaboration
 
 Authorized participants see presence, cursor and selection activity, comment changes, and newly saved revisions. Persistent edits use the REST revision workflow. Run `pnpm test:realtime` for the two-instance Socket.IO checks and `pnpm test:e2e` for browser workflows. See the [real-time guide](docs/realtime.md).
+
+## Internal AI code review
+
+Phase 7 adds an authenticated FastAPI execution endpoint and four parallel LangGraph review agents. See the [AI review service guide](docs/ai-review.md) for provider configuration, privacy considerations and synthetic smoke tests. Run the deterministic suite with `pnpm test:ai`.

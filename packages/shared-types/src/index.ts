@@ -57,3 +57,5 @@ export type * from "./core.js";
 
 export type ApiErrorResponse = AuthErrorResponse;
 export type * from "./realtime.js";
+
+export type * from "./ai-review.js";

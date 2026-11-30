@@ -4,13 +4,22 @@ version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi==0.165.0",
+    "httpx==0.29.0",
+    "langchain-core==1.8.5",
+    "langgraph==1.2.24",
+    "langsmith==0.16.2",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
     "uvicorn==0.54.0",
 ]
 
 [dependency-groups]
-dev = ["mypy==2.4.1", "ruff==0.17.6"]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.6",
+]
 
 [tool.uv]
 package = false
@@ -24,3 +33,9 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.mypy]
 python_version = "3.13"
 strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"

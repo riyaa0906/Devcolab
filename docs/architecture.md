@@ -58,3 +58,7 @@ Next.js client components consume the Express REST contract through a credential
 ## Phase 6 real-time collaboration
 
 Express and Socket.IO share the collaboration HTTP listener. REST mutations publish ID-only notifications after commit. The Redis adapter forwards notices across instances, and receiving instances recheck room authorization before delivering. Presence aggregates live authorized sockets. The client reconciles REST data through TanStack Query and keeps the local draft separate from saved revisions. See [real-time collaboration](realtime.md).
+
+## Phase 7 AI review
+
+The FastAPI service runs the [internal LangGraph review workflow](ai-review.md) against caller-provided immutable snapshots. Four bounded branches independently analyze the same prepared input and return validated findings with per-attempt provenance. The application backend retains responsibility for queue consumption, persistence and future progress delivery.

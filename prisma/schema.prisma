@@ -146,20 +146,34 @@ model Comment {
 }
 
 model AIReview {
-  id            String         @id @default(uuid()) @db.Uuid
-  sessionId     String         @db.Uuid
-  requestedById String         @db.Uuid
-  status        ReviewStatus   @default(QUEUED)
-  queueJobId    String?        @unique
-  createdAt     DateTime       @default(now())
-  startedAt     DateTime?
-  completedAt   DateTime?
-  failureCode   String?        @db.VarChar(64)
-  requester     SessionMember  @relation(fields: [sessionId, requestedById], references: [sessionId, userId], onDelete: Restrict, onUpdate: Restrict)
-  files         AIReviewFile[]
-  agentRuns     AgentRun[]
+  id              String         @id @default(uuid()) @db.Uuid
+  sessionId       String         @db.Uuid
+  requestedById   String         @db.Uuid
+  status          ReviewStatus   @default(QUEUED)
+  queueJobId      String?        @unique
+  createdAt       DateTime       @default(now())
+  startedAt       DateTime?
+  completedAt     DateTime?
+  failureCode     String?        @db.VarChar(64)
+  submissionKey   String?        @db.VarChar(128)
+  requestHash     String?        @db.VarChar(64)
+  selectedAgents  AgentType[]    @default([])
+  outputTokens    Int?
+  tokenEstimate   Int?
+  executionId     String?        @db.Uuid
+  executionCount  Int            @default(0)
+  leaseUntil      DateTime?
+  dispatchedAt    DateTime?
+  nextExecutionAt DateTime?
+  progress        String?        @db.VarChar(32)
+  requester       SessionMember  @relation(fields: [sessionId, requestedById], references: [sessionId, userId], onDelete: Restrict, onUpdate: Restrict)
+  files           AIReviewFile[]
+  agentRuns       AgentRun[]
 
+  @@unique([sessionId, requestedById, submissionKey])
   @@unique([sessionId, id])
+  @@index([status, nextExecutionAt])
+  @@index([requestedById, status])
   @@index([sessionId, createdAt])
   @@index([sessionId, requestedById])
 }
@@ -179,16 +193,23 @@ model AIReviewFile {
 }
 
 model AgentRun {
-  id          String      @id @default(uuid()) @db.Uuid
-  reviewId    String      @db.Uuid
-  type        AgentType
-  attempt     Int         @default(1)
-  status      AgentStatus @default(PENDING)
-  startedAt   DateTime?
-  completedAt DateTime?
-  failureCode String?     @db.VarChar(64)
-  review      AIReview    @relation(fields: [reviewId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  findings    Finding[]
+  id           String      @id @default(uuid()) @db.Uuid
+  reviewId     String      @db.Uuid
+  type         AgentType
+  attempt      Int         @default(1)
+  status       AgentStatus @default(PENDING)
+  startedAt    DateTime?
+  completedAt  DateTime?
+  failureCode  String?     @db.VarChar(64)
+  executionId  String?     @db.Uuid
+  serviceRunId String?     @db.Uuid
+  provider     String?     @db.VarChar(16)
+  model        String?     @db.VarChar(201)
+  durationMs   Int?
+  inputTokens  Int?
+  outputTokens Int?
+  review       AIReview    @relation(fields: [reviewId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  findings     Finding[]
 
   @@unique([reviewId, id])
   @@unique([reviewId, type, attempt])
@@ -206,9 +227,12 @@ model Finding {
   remediation  String?
   startLine    Int
   endLine      Int
+  fingerprint  String?      @db.VarChar(64)
+  provenance   Json?
   agentRun     AgentRun     @relation(fields: [reviewId, agentRunId], references: [reviewId, id], onDelete: Restrict, onUpdate: Restrict)
   reviewedFile AIReviewFile @relation(fields: [reviewId, fileId], references: [reviewId, fileId], onDelete: Restrict, onUpdate: Restrict)
 
+  @@unique([reviewId, fingerprint])
   @@index([reviewId, severity])
   @@index([reviewId, agentRunId])
   @@index([reviewId, fileId])
@@ -226,4 +250,13 @@ model AuthSession {
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
+}
+
+model ReviewBudgetReservation {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now())
+  requests  Int
+  tokens    Int
+
+  @@index([createdAt])
 }

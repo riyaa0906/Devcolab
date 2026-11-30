@@ -35,9 +35,9 @@ Future services must create the owner membership in the same transaction as sess
 
 ## Queue lifecycle
 
-The review queue is `devcolab:reviews`, using BullMQ's prefix option. Its payload contains only a review ID, and PostgreSQL retains the source and results. Jobs default to three attempts with exponential backoff starting at one second. Completion retention is capped at one day or 1,000 jobs. Failure retention is capped at seven days or 5,000 jobs. BullMQ applies retention lazily as jobs finish. Application Redis operations use bounded retry and command settings. A future worker needs its own blocking connection with unlimited per-request retries.
+The review queue is `devcolab:reviews`, using BullMQ's prefix option. Its payload contains only a review ID, and PostgreSQL retains the source and results. The queue helper defaults to three attempts with exponential backoff for generic callers. Phase 8 dispatch overrides this with one transport attempt and database-scheduled execution retries. Completion retention is capped at one day or 1,000 jobs. Failure retention is capped at seven days or 5,000 jobs. BullMQ applies retention lazily as jobs finish. Application Redis operations use bounded retry and command settings. The review worker uses its own blocking connection with unlimited per-request retries.
 
-Future producers should use the review UUID as the BullMQ job ID, reconcile durable queued reviews when enqueueing fails, and treat Redis retention as temporary deduplication. A worker must tolerate redelivery, acquire the review through a guarded state transition, and record agent attempts and findings transactionally. PostgreSQL remains the source of truth for effective idempotency across retries and queue retention. The temporary verification worker uses its own queue and removes that queue after success, retry, and terminal failure checks.
+Phase 8 uses the review UUID as the BullMQ job ID, reconciles durable queued reviews when enqueueing fails, and treats Redis retention as temporary deduplication. The worker tolerates redelivery, acquires reviews through a guarded state transition, and records agent attempts and findings transactionally. PostgreSQL remains the source of truth for effective idempotency across retries and queue retention. The temporary verification worker uses its own queue and removes that queue after success, retry, and terminal failure checks.
 
 ## Phase 3 authentication
 
@@ -62,3 +62,7 @@ Express and Socket.IO share the collaboration HTTP listener. REST mutations publ
 ## Phase 7 AI review
 
 The FastAPI service runs the [internal LangGraph review workflow](ai-review.md) against caller-provided immutable snapshots. Four bounded branches independently analyze the same prepared input and return validated findings with per-attempt provenance. The application backend retains responsibility for queue consumption, persistence and future progress delivery.
+
+## Phase 8 background review execution
+
+The [review worker](review-worker.md) reconciles durable PostgreSQL reviews into BullMQ and invokes the internal AI service asynchronously. Database leases fence concurrent executions, shared rolling reservations bound provider demand, and one result transaction commits attempts, provenance and terminal history.

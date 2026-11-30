@@ -7,12 +7,19 @@ if (existsSync(".env")) loadEnvFile(".env");
 if (!process.env.DATABASE_URL || !process.env.REDIS_URL) {
   throw new Error("DATABASE_URL and REDIS_URL are required");
 }
-const suite = process.argv[2] ?? "auth";
+const requestedSuite = process.argv[2] ?? "auth";
+const liveReview = requestedSuite === "reviews-live";
+if (liveReview && process.env.DEVCOLAB_APPROVE_LIVE_REVIEW !== "1")
+  throw new Error(
+    "Explicit approval is required for the single synthetic Groq request",
+  );
+const suite = liveReview ? "reviews" : requestedSuite;
 if (
   suite !== "auth" &&
   suite !== "core" &&
   suite !== "browser" &&
-  suite !== "realtime"
+  suite !== "realtime" &&
+  suite !== "reviews"
 )
   throw new Error("Unknown integration suite");
 const database = `devcolab_auth_test_${randomBytes(8).toString("hex")}`;
@@ -35,6 +42,7 @@ const env = {
   DATABASE_URL: url.href,
   AUTH_TEST_RUN: database,
   NODE_ENV: "test",
+  DEVCOLAB_REVIEW_TEST_MODE: liveReview ? "live" : "deterministic",
 };
 
 function run(command, args, options = {}) {
@@ -67,7 +75,12 @@ try {
   else
     run(
       "pnpm",
-      ["--filter", "@devcolab/collab-server", `test:${suite}:integration`],
+      [
+        "--filter",
+        "@devcolab/collab-server",
+        `test:${suite}:integration`,
+        ...(liveReview ? ["-t", "opt-in synthetic live Groq review"] : []),
+      ],
       { env },
     );
 } finally {

@@ -147,3 +147,7 @@ Authorized participants see presence, cursor and selection activity, comment cha
 ## Internal AI code review
 
 Phase 7 adds an authenticated FastAPI execution endpoint and four parallel LangGraph review agents. See the [AI review service guide](docs/ai-review.md) for provider configuration, privacy considerations and synthetic smoke tests. Run the deterministic suite with `pnpm test:ai`.
+
+## Background AI review worker
+
+Phase 8 adds authenticated review submission and a separate BullMQ worker that records results against immutable source snapshots. See the [background worker guide](docs/review-worker.md) for configuration, recovery, and the deterministic `pnpm test:reviews` suite.

@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
@@ -90,6 +91,9 @@ class ReviewRequest(Contract):
         Agent
     )
 
+    outputTokenLimit: Annotated[int, Field(strict=True, ge=256, le=2048)] | None = None
+    attemptLimit: Annotated[int, Field(strict=True, ge=1, le=3)] | None = None
+
     @model_validator(mode="after")
     def check_limits(self) -> "ReviewRequest":
         if len({file.fileId for file in self.files}) != len(self.files):
@@ -157,6 +161,8 @@ class Attempt(Contract):
     provider: ProviderName
     model: str
     durationMs: int
+    startedAt: datetime | None = None
+    completedAt: datetime | None = None
     failure: Failure | None = None
     inputTokens: int | None = None
     outputTokens: int | None = None

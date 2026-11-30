@@ -39,7 +39,10 @@
     "test:web": "pnpm --filter @devcolab/web test",
     "test:e2e": "node scripts/test-auth.mjs browser",
     "test:realtime": "node scripts/test-auth.mjs realtime",
-    "test:ai": "pnpm --filter @devcolab/ai-service test"
+    "test:ai": "pnpm --filter @devcolab/ai-service test",
+    "worker:reviews": "pnpm --filter @devcolab/collab-server worker:reviews",
+    "test:reviews": "node scripts/test-auth.mjs reviews",
+    "test:reviews:live": "node scripts/test-auth.mjs reviews-live"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

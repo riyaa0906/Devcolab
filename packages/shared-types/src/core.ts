@@ -76,12 +76,20 @@ export interface ReviewSummary {
   completedAt: Timestamp | null;
 }
 export interface ReviewDetail extends ReviewSummary {
+  progress?: string | null;
+  failure?: string | null;
   findings: { severity: Severity; count: number }[];
   executions: { status: AgentStatus; count: number }[];
 }
 export interface AgentExecution {
   id: string;
   type: AgentType;
+  failure?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  durationMs?: number | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
   status: AgentStatus;
   attempt: number;
   startedAt: Timestamp | null;
@@ -99,6 +107,16 @@ export interface ReviewFinding {
   endLine: number;
   agentRun: { id: string; type: AgentType };
   reviewedFile: { version: number };
+  fingerprint?: string | null;
+  provenance?:
+    | {
+        agent: AgentType;
+        runId: string;
+        attempt: number;
+        agentRunId: string;
+        version: number;
+      }[]
+    | null;
 }
 export interface ReviewedFile {
   fileId: string;

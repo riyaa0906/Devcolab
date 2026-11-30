@@ -16,7 +16,10 @@
     "test:auth:integration": "vitest run tests/auth.integration.test.ts",
     "test:core:unit": "vitest run tests/core.unit.test.ts",
     "test:core:integration": "vitest run tests/core.integration.test.ts",
-    "test:realtime:integration": "vitest run tests/realtime.integration.test.ts"
+    "test:realtime:integration": "vitest run tests/realtime.integration.test.ts",
+    "worker:reviews": "node --env-file-if-exists=../../.env --env-file-if-exists=.env --import tsx src/reviews/worker.ts",
+    "start:reviews": "node --env-file-if-exists=../../.env --env-file-if-exists=.env dist/reviews/worker.js",
+    "test:reviews:integration": "vitest run tests/reviews.integration.test.ts"
   },
   "dependencies": {
     "express": "5.3.0",

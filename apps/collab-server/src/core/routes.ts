@@ -1,3 +1,5 @@
+import { reviewSettings } from "../reviews/settings.js";
+import { submission, submissionKey, submitReview } from "../reviews/submit.js";
 import {
   committedEvent,
   notify,
@@ -32,6 +34,7 @@ export function coreRoutes(
   notifications?: Notifications,
 ) {
   const router = Router();
+  const reviews = reviewSettings(process.env);
   const limit = createLimiter(redis, key, 60, namespace);
   const csrf = requireCsrf(auth);
   const sessionService = sessions.sessions(db, limits.sessions);
@@ -261,6 +264,19 @@ export function coreRoutes(
     ),
   );
 
+  router.post(
+    s + "/reviews",
+    edit(
+      (scope, req) =>
+        submitReview(
+          scope,
+          parseInput(submissionKey, req.get("Idempotency-Key")),
+          parseInput(submission, req.body),
+          reviews,
+        ),
+      202,
+    ),
+  );
   router.get(
     s + "/reviews",
     read((scope, req) => history.listReviews(scope, page(req))),

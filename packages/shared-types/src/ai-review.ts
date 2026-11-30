@@ -1,4 +1,4 @@
-import type { AgentType, Severity } from "./core.js";
+import type { AgentType, ReviewStatus, Severity } from "./core.js";
 
 export type AIProvider = "gemini" | "groq";
 
@@ -40,6 +40,8 @@ export interface AIReviewExecutionRequest {
   executionId: string;
   files: AIReviewSnapshot[];
   agents?: AgentType[];
+  outputTokenLimit?: number;
+  attemptLimit?: number;
 }
 
 export type AIReviewFailure =
@@ -59,6 +61,8 @@ export interface AIReviewAttempt {
   provider: AIProvider;
   model: string;
   durationMs: number;
+  startedAt?: string | null;
+  completedAt?: string | null;
   failure: AIReviewFailure | null;
   inputTokens: number | null;
   outputTokens: number | null;
@@ -120,4 +124,14 @@ export interface AIReviewProgress {
   attempt: number | null;
   failure: AIReviewFailure | null;
   count: number | null;
+}
+
+export interface AIReviewSubmission {
+  files: { fileId: string; expectedRevision?: number }[];
+  agents?: AgentType[];
+}
+
+export interface AIReviewAcceptance {
+  reviewId: string;
+  status: ReviewStatus;
 }

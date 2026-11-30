@@ -4,6 +4,7 @@ import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Literal, TypedDict
 from uuid import UUID, uuid4
@@ -168,7 +169,16 @@ class Workflow:
         if len(system.encode()) + len(source.encode()) > settings.max_prompt_bytes:
             return "INPUT_LIMIT"
 
-        for number in range(1, settings.max_attempts + 1):
+        request = state["request"]
+        max_attempts = min(
+            settings.max_attempts, request.attemptLimit or settings.max_attempts
+        )
+        max_tokens = min(
+            settings.max_output_tokens,
+            request.outputTokenLimit or settings.max_output_tokens,
+        )
+        for number in range(1, max_attempts + 1):
+            started_at = datetime.now(UTC)
             started = time.monotonic()
             failure: Failure | None = None
             retry_after = None
@@ -178,9 +188,7 @@ class Workflow:
             try:
                 remaining = min(deadline - started, settings.attempt_timeout)
                 async with asyncio.timeout(remaining), self.provider_slots:
-                    generation = await provider.generate(
-                        system, source, settings.max_output_tokens
-                    )
+                    generation = await provider.generate(system, source, max_tokens)
                     diagnostic = dict(generation.diagnostic or {})
                     actual_model = generation.model or provider.model
                     input_tokens, output_tokens = (
@@ -249,6 +257,8 @@ class Workflow:
                         provider=provider.name,
                         model=provider.model,
                         durationMs=int((time.monotonic() - started) * 1000),
+                        startedAt=started_at,
+                        completedAt=datetime.now(UTC),
                         failure="TIMEOUT",
                     )
                 )
@@ -261,6 +271,8 @@ class Workflow:
                     provider=provider.name,
                     model=actual_model,
                     durationMs=int((time.monotonic() - started) * 1000),
+                    startedAt=started_at,
+                    completedAt=datetime.now(UTC),
                     failure=failure,
                     inputTokens=input_tokens,
                     outputTokens=output_tokens,
@@ -289,7 +301,7 @@ class Workflow:
                 )
                 execution.progress("agent_completed", branch, attempt=number)
                 return None
-            if failure not in TRANSIENT or number >= settings.max_attempts:
+            if failure not in TRANSIENT or number >= max_attempts:
                 return failure
             delay = max(retry_after or 0, random.uniform(0.05, 0.1) * 2 ** (number - 1))
             if time.monotonic() + delay >= deadline:

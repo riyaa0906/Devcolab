@@ -1,4 +1,4 @@
-import type { Prisma } from "../generated/prisma/client.js";
+import type { AgentType, Prisma } from "../generated/prisma/client.js";
 import { missing, page, windowFor, type Workspace } from "./access.js";
 import { revisionContent } from "./files.js";
 import { severities, type PageInput } from "./validation.js";
@@ -30,7 +30,7 @@ export async function listReviews(
 async function reviewIn({ tx, sessionId }: Workspace, reviewId: string) {
   const review = await tx.aIReview.findFirst({
     where: { id: reviewId, sessionId },
-    select: reviewFields,
+    select: { ...reviewFields, failureCode: true, progress: true },
   });
   if (!review) throw missing();
   return review;
@@ -48,8 +48,10 @@ export async function reviewDetail(scope: Workspace, reviewId: string) {
     where: { reviewId },
     _count: { _all: true },
   });
+  const { failureCode, ...summary } = review;
   return {
-    ...review,
+    ...summary,
+    failure: failureCode,
     findings: severities.map((severity) => ({
       severity,
       count:
@@ -72,6 +74,12 @@ const agentFields = {
   status: true,
   startedAt: true,
   completedAt: true,
+  failureCode: true,
+  provider: true,
+  model: true,
+  durationMs: true,
+  inputTokens: true,
+  outputTokens: true,
 } as const;
 
 export async function agentDetail(
@@ -85,7 +93,8 @@ export async function agentDetail(
     select: agentFields,
   });
   if (!agent) throw missing();
-  return agent;
+  const { failureCode, ...summary } = agent;
+  return { ...summary, failure: failureCode };
 }
 
 export async function listAgents(
@@ -95,19 +104,17 @@ export async function listAgents(
 ) {
   await reviewIn(scope, reviewId);
   return page(
-    await scope.tx.agentRun.findMany({
-      where: { reviewId },
-      select: {
-        id: true,
-        type: true,
-        attempt: true,
-        status: true,
-        startedAt: true,
-        completedAt: true,
-      },
-      orderBy: [{ type: "asc" }, { attempt: "asc" }, { id: "asc" }],
-      ...windowFor(input),
-    }),
+    (
+      await scope.tx.agentRun.findMany({
+        where: { reviewId },
+        select: agentFields,
+        orderBy: [{ type: "asc" }, { attempt: "asc" }, { id: "asc" }],
+        ...windowFor(input),
+      })
+    ).map(({ failureCode, ...summary }) => ({
+      ...summary,
+      failure: failureCode,
+    })),
     input,
   );
 }
@@ -117,7 +124,7 @@ export async function listFindings(
   reviewId: string,
   input: PageInput & {
     severity?: Prisma.FindingWhereInput["severity"];
-    agent?: Prisma.AgentRunWhereInput["type"];
+    agent?: AgentType;
     fileId?: string;
   },
 ) {
@@ -128,7 +135,12 @@ export async function listFindings(
         reviewId,
         severity: input.severity,
         fileId: input.fileId,
-        agentRun: input.agent ? { type: input.agent } : undefined,
+        OR: input.agent
+          ? [
+              { agentRun: { type: input.agent } },
+              { provenance: { array_contains: [{ agent: input.agent }] } },
+            ]
+          : undefined,
       },
       select: {
         id: true,
@@ -141,6 +153,8 @@ export async function listFindings(
         startLine: true,
         endLine: true,
         agentRun: { select: { id: true, type: true } },
+        fingerprint: true,
+        provenance: true,
         reviewedFile: { select: { version: true } },
       },
       orderBy: [{ severity: "asc" }, { id: "asc" }],

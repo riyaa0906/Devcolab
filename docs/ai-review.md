@@ -66,7 +66,7 @@ Consolidation merges identical normalized titles and explanations on the same fi
 
 ## Progress and worker integration
 
-`Workflow.execute(request, callback)` emits typed, synchronous lifecycle events during async execution. Keep callbacks fast and non-blocking. Each event carries the review and execution IDs and, when relevant, agent, service-assigned branch ID, attempt, finding count or symbolic failure. Events cover review start, branch start, retry, finding validation, branch completion or failure, consolidation and review completion or failure. Concurrent branch event order varies. HTTP currently returns the terminal result. Phase 8 can bridge this event mechanism into its internal worker transport. The service performs no BullMQ work or Socket.IO publishing.
+`Workflow.execute(request, callback)` emits typed, synchronous lifecycle events during async execution. Keep callbacks fast and non-blocking. Each event carries the review and execution IDs and, when relevant, agent, service-assigned branch ID, attempt, finding count or symbolic failure. Events cover review start, branch start, retry, finding validation, branch completion or failure, consolidation and review completion or failure. Concurrent branch event order varies. HTTP currently returns the terminal result. The Phase 8 worker persists authoritative status using the terminal HTTP result. A future internal progress transport can bridge this event mechanism. The service performs no BullMQ work or Socket.IO publishing.
 
 ## Run, test and configure
 
@@ -80,7 +80,7 @@ uv run --locked ruff format --check app tests
 uv run --locked mypy app tests
 ```
 
-From the repository root, `pnpm test:ai` runs the same tests. They use injected providers and HTTP mock transports. For live use, create the ignored `apps/ai-service/.env` with permissions limited to your account. Copy only missing variable names from `.env.example`. Set `GEMINI_API_KEY` with `GEMINI_MODEL`, or `GROQ_API_KEY` with `GROQ_MODEL`, and set `AI_PRIMARY_PROVIDER` accordingly. Set `AI_INTERNAL_SECRET` to a generated high-entropy token with at least 32 bytes for HTTP use. Store the same credential securely in the future worker. Set `AI_LIVE_ENABLED=true` only after confirming source transmission is acceptable. Startup and health need neither provider key.
+From the repository root, `pnpm test:ai` runs the same tests. They use injected providers and HTTP mock transports. For live use, create the ignored `apps/ai-service/.env` with permissions limited to your account. Copy only missing variable names from `.env.example`. Set `GEMINI_API_KEY` with `GEMINI_MODEL`, or `GROQ_API_KEY` with `GROQ_MODEL`, and set `AI_PRIMARY_PROVIDER` accordingly. Set `AI_INTERNAL_SECRET` to a generated high-entropy token with at least 32 bytes for HTTP use. Store the same credential in the worker’s ignored environment file. Set `AI_LIVE_ENABLED=true` only after confirming source transmission is acceptable. Startup and health need neither provider key.
 
 For a synthetic live run, additionally set `AI_LIVE_TEST_ENABLED=true` and confirm the selected model has free quota in the provider console. Start with one agent and inspect the sanitized diagnostics before running the full graph.
 
@@ -114,3 +114,7 @@ Groq returned HTTP 200 on all four first attempts. The run reported 3,153 input 
 Gemini first completed a single-agent bug detection probe in 2,001 ms with one valid finding. In the full graph, security analysis received HTTP 503 `UNAVAILABLE` and the other three agents completed. The previously configured `gemini-3.8-flash` experienced generation timeouts.
 
 Observed quality limitations include semantically duplicate findings with different wording, incorrect claims that `Array.from` throws for a `NaN` length, and incomplete specialization where agents reported issues outside their primary remit. Valid references confirm that a finding points to supplied source and revision coordinates. They do not verify the finding's claim.
+
+## Background worker integration
+
+The Phase 8 worker uses this endpoint and supplies optional `attemptLimit` and `outputTokenLimit` fields. These can only lower the service's configured limits. Attempt responses carry measured start and completion timestamps. See the [background worker guide](review-worker.md) for dispatch, fencing, persistence and progress limitations.

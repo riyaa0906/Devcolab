@@ -51,3 +51,7 @@ The deterministic worker suite uses the real database, Redis, BullMQ and the Fas
 `pnpm audit --prod --json` initially reported one high-severity advisory for Prisma's transitive `effect` 3.20.0. The targeted override uses `effect` 3.22.1 for `@prisma/config` 7.10.1. A repeat production audit reported zero findings across 417 dependencies. Revisit the override when Prisma updates its dependency. [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw)
 
 `uv audit --locked --no-dev --output-format json` reported zero known findings across 47 packages. These snapshots cover production dependency metadata available to npm and OSV. They do not establish that DevColab has no vulnerabilities. The regression exercises used only local synthetic accounts, source and services.
+
+## Phase 11 dependency verification
+
+The December 1, 2026 npm audit identified a critical Windows batch-process advisory affecting transitive `cross-spawn` 7.0.6 through Prisma tooling and ESLint. The lockfile now constrains the affected 7.x range to the patched 7.1.0 release and retains the Prisma-specific Effect override. Both the production-only and full npm audits reported zero vulnerabilities after the change. The Python OSV audits reported zero findings across 47 production and 59 total packages. Audit results reflect the advisory data available at verification time. [Cross-spawn advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)

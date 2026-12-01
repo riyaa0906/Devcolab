@@ -1,4 +1,6 @@
-# Phase 5 browser captures
+# Application screenshot gallery
+
+## Phase 5 browser captures
 
 These images show the running DevColab application with synthetic accounts and source in an isolated PostgreSQL database. To reproduce them, start the local infrastructure and run `DEVCOLAB_SCREENSHOTS=1 pnpm test:e2e`.
 
@@ -30,3 +32,11 @@ These captures use real application state from isolated PostgreSQL, Redis, BullM
 - [Historical source after a newer save](review-historical.png)
 - [Partial review result](review-partial.png)
 - [Persisted history in light theme](review-light-history.png)
+
+## Phase 10.1 live Groq review
+
+One synthetic arithmetic example ran through all four agents in the application. These captures also show the stored result after refreshing the browser. [Live verification record](../review-worker.md#phase-101-browser-verification)
+
+- [Completed live review](live-groq-review.png)
+- [Severity-filtered live findings](live-groq-findings.png)
+- [Monaco highlight on the historical source](live-groq-source.png)

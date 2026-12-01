@@ -1,0 +1,3 @@
+id,status,durationMs,findings,validReferences,pendingJudgments,providerRequests,completedAgents,selectedAgents,schemaValidity,inputTokens,outputTokens,reasoningTokens,tp,fp,fn
+py-mean-empty,COMPLETED,542,0,0,0,1,1,1,1.0,572,31,14,0,0,1
+ts-nan-length-clean,COMPLETED,1265,1,1,1,1,1,1,1.0,594,390,143,,,

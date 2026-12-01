@@ -10,7 +10,8 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.main import create_app
-from app.review.contracts import ProviderName
+from app.review.agents import TASKS
+from app.review.contracts import Agent, ProviderName
 from app.review.providers import Generation, ProviderError
 from app.review.workflow import Workflow
 
@@ -30,7 +31,7 @@ class FixtureProvider:
         contents = "\n".join(file["lines"])
         await asyncio.sleep(self.delay)
         if "all-fail" in contents or (
-            "partial" in contents and system.startswith("Review input validation")
+            "partial" in contents and system.startswith(TASKS[Agent.SECURITY_ANALYSIS])
         ):
             raise ProviderError("UNAVAILABLE")
         finding = {

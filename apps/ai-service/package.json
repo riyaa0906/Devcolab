@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "uv run --locked python -m app",
-    "lint": "uv run --locked ruff check app tests ../../scripts",
-    "typecheck": "uv run --locked mypy app tests ../../scripts",
+    "lint": "uv run --locked ruff check app tests evaluation ../../scripts",
+    "typecheck": "uv run --locked mypy app tests evaluation ../../scripts",
     "test": "uv run --locked python -m pytest"
   }
 }

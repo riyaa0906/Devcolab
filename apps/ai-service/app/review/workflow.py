@@ -31,6 +31,7 @@ from .contracts import (
     Severity,
 )
 from .providers import Provider, ProviderError, native_schema
+from .telemetry import write_event
 
 TRANSIENT = {"TIMEOUT", "UNAVAILABLE", "RATE_LIMIT"}
 OUTPUT_SCHEMA = native_schema(strict=False)
@@ -59,6 +60,7 @@ class Execution:
     branches: dict[Agent, Branch]
     deadline: float
     callback: Callable[[Progress], None] | None
+    merge: Callable[[list[Finding]], tuple[Finding, ...]]
 
     def emit(
         self,
@@ -90,7 +92,7 @@ def prepare_node(state: State) -> State:
 
 
 def consolidate_node(state: State, runtime: Runtime[Execution]) -> State:
-    findings = consolidate(state["findings"])
+    findings = runtime.context.merge(state["findings"])
     runtime.context.progress("consolidation_completed", count=len(findings))
     return {"consolidated": findings}
 
@@ -101,8 +103,13 @@ class Workflow:
         settings: Settings,
         providers: dict[ProviderName, Provider],
         diagnostics: Callable[[dict[str, object]], None] | None = None,
+        *,
+        prompt: Callable[[Agent, int, object], str] = instructions,
+        merge: Callable[[list[Finding]], tuple[Finding, ...]] = consolidate,
     ) -> None:
         self.settings = settings
+        self.prompt = prompt
+        self.merge = merge
         self.diagnostics = diagnostics
         self.providers = providers
         self.provider_slots = asyncio.Semaphore(settings.max_provider_requests)
@@ -164,7 +171,7 @@ class Workflow:
     ) -> Failure | None:
         settings = self.settings
         provider = self.providers[settings.primary_provider]
-        system = instructions(branch.agent, settings.max_findings, OUTPUT_SCHEMA)
+        system = self.prompt(branch.agent, settings.max_findings, OUTPUT_SCHEMA)
         source = state["source"]
         if len(system.encode()) + len(source.encode()) > settings.max_prompt_bytes:
             return "INPUT_LIMIT"
@@ -210,6 +217,10 @@ class Workflow:
             except ProviderError as error:
                 failure, retry_after = error.code, error.retry_after
                 diagnostic.update(error.diagnostic)
+                raw_input = diagnostic.get("inputTokens")
+                raw_output = diagnostic.get("outputTokens")
+                input_tokens = raw_input if isinstance(raw_input, int) else None
+                output_tokens = raw_output if isinstance(raw_output, int) else None
             except ValidationError as error:
                 failure = "MALFORMED_OUTPUT"
                 errors = error.errors(
@@ -278,6 +289,25 @@ class Workflow:
                     outputTokens=output_tokens,
                 )
             )
+            if settings.review_log_json:
+                write_event(
+                    "provider_attempt",
+                    {
+                        "reviewId": str(request.reviewId),
+                        "executionId": str(request.executionId),
+                        "runId": str(branch.run_id),
+                        "agent": branch.agent,
+                        "attempt": number,
+                        "provider": provider.name,
+                        "durationMs": branch.attempts[-1].durationMs,
+                        "failure": failure,
+                        "inputTokens": input_tokens,
+                        "outputTokens": output_tokens,
+                        "reasoningTokens": diagnostic.get("reasoningTokens")
+                        if type(diagnostic.get("reasoningTokens")) is int
+                        else None,
+                    },
+                )
             if self.diagnostics:
                 self.diagnostics(
                     {
@@ -287,6 +317,8 @@ class Workflow:
                         "failure": failure,
                         "retryAfterSeconds": retry_after,
                         "durationMs": branch.attempts[-1].durationMs,
+                        "inputTokens": input_tokens,
+                        "outputTokens": output_tokens,
                     }
                 )
             if failure is None:
@@ -335,6 +367,7 @@ class Workflow:
             {agent: Branch(agent) for agent in request.agents},
             started + self.settings.review_timeout,
             callback,
+            self.merge,
         )
         execution.progress("review_started")
         timed_out = False
@@ -376,7 +409,7 @@ class Workflow:
             else "FAILED"
         )
         if findings is None:
-            findings = consolidate(
+            findings = self.merge(
                 [
                     finding
                     for branch in execution.branches.values()
@@ -392,11 +425,24 @@ class Workflow:
             execution.progress(
                 "review_failed", failure=failure if timed_out else common_failure
             )
+        duration = int((time.monotonic() - started) * 1000)
+        if self.settings.review_log_json:
+            write_event(
+                "review_execution_finished",
+                {
+                    "reviewId": str(request.reviewId),
+                    "executionId": str(request.executionId),
+                    "durationMs": duration,
+                    "status": status,
+                    "findings": len(findings),
+                    "attempts": sum(len(outcome.attempts) for outcome in outcomes),
+                },
+            )
         return ReviewResult(
             reviewId=request.reviewId,
             executionId=request.executionId,
             status=status,
-            durationMs=int((time.monotonic() - started) * 1000),
+            durationMs=duration,
             agents=tuple(outcomes),
             findings=findings,
             severityCounts={

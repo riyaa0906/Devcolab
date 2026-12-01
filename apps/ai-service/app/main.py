@@ -12,6 +12,7 @@ from starlette.requests import ClientDisconnect
 from .config import Settings
 from .review.contracts import ReviewRequest, ReviewResult
 from .review.providers import ProviderError, configured_providers
+from .review.telemetry import observe_progress
 from .review.workflow import Workflow
 
 BODY_LIMIT = 320_000
@@ -101,7 +102,11 @@ def create_app(
                 while (await request.receive())["type"] != "http.disconnect":
                     pass
 
-            execution = asyncio.create_task(runner.execute(payload))
+            execution = asyncio.create_task(
+                runner.execute(
+                    payload, observe_progress if settings.review_log_json else None
+                )
+            )
             disconnected = asyncio.create_task(wait_for_disconnect())
             try:
                 await asyncio.wait(

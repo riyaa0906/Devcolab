@@ -1,0 +1,121 @@
+{
+  "startedAt": "2026-12-01T11:55:18.024291+00:00",
+  "configuration": {
+    "datasetVersion": "synthetic-v1",
+    "datasetSha256": "65a20df3b389de73a403dd463b2e8c5317a440e275ec2f148f10e20e00edbe1c",
+    "provider": "groq",
+    "profile": "phase10",
+    "model": "openai/gpt-oss-20b",
+    "agents": ["BUG_DETECTION"],
+    "cases": ["py-mean-empty", "ts-nan-length-clean"],
+    "attempts": 1,
+    "maxFindings": 2,
+    "outputTokenLimit": 768,
+    "paceSeconds": 61,
+    "maxRequests": 2,
+    "maxTokens": 7600,
+    "deadlines": [15.0, 35.0, 45.0],
+    "baseline": "99235fc172e547ac879a12e2ca032d32d3226e9a",
+    "promptSha256": "e7e7202e66d9bb17daeaa23e6bd7769327fa33d142e346fc90f63d78655f4215",
+    "groqOutputMode": "strict"
+  },
+  "summary": {
+    "cases": 2,
+    "plannedCases": 2,
+    "categories": null,
+    "agents": null,
+    "semanticMetrics": null,
+    "cleanCaseFalsePositiveRate": null,
+    "duplicateRate": null,
+    "conditionalRecall": null,
+    "agentCompletionRate": 1.0,
+    "reviewCompletionRate": 1.0,
+    "partialRate": 0.0,
+    "sourceReferenceValidity": 1.0,
+    "structuredOutputValidity": 1.0,
+    "sourceReferenceFailureAttempts": 0,
+    "reservedRequests": 2,
+    "reservedTokens": 5627
+  },
+  "cases": [
+    {
+      "id": "py-mean-empty",
+      "status": "COMPLETED",
+      "durationMs": 542,
+      "findings": 0,
+      "providerRequests": 1,
+      "completedAgents": 1,
+      "selectedAgents": 1,
+      "structuredResponses": 1,
+      "decodableAttempts": 1,
+      "schemaValidity": 1.0,
+      "sourceReferenceFailureAttempts": 0,
+      "inputTokens": 572,
+      "outputTokens": 31,
+      "reasoningTokens": 14,
+      "pendingJudgments": 0,
+      "score": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "conditionalRecall": 0.0,
+      "successfulAgentIssueCount": 1,
+      "validReferences": 0,
+      "locationMatches": 0,
+      "severityMatches": 0,
+      "duplicates": 0,
+      "negativeFalseAlarm": null,
+      "categories": {
+        "boundary": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "agents": {
+        "BUG_DETECTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": null,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      }
+    },
+    {
+      "id": "ts-nan-length-clean",
+      "status": "COMPLETED",
+      "durationMs": 1265,
+      "findings": 1,
+      "providerRequests": 1,
+      "completedAgents": 1,
+      "selectedAgents": 1,
+      "structuredResponses": 1,
+      "decodableAttempts": 1,
+      "schemaValidity": 1.0,
+      "sourceReferenceFailureAttempts": 0,
+      "inputTokens": 594,
+      "outputTokens": 390,
+      "reasoningTokens": 143,
+      "pendingJudgments": 1,
+      "score": null,
+      "conditionalRecall": null,
+      "successfulAgentIssueCount": 0,
+      "validReferences": 1,
+      "locationMatches": null,
+      "severityMatches": null,
+      "duplicates": null,
+      "negativeFalseAlarm": null,
+      "categories": null,
+      "agents": null
+    }
+  ]
+}

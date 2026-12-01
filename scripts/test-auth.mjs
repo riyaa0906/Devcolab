@@ -9,11 +9,21 @@ if (!process.env.DATABASE_URL || !process.env.REDIS_URL) {
 }
 const requestedSuite = process.argv[2] ?? "auth";
 const liveReview = requestedSuite === "reviews-live";
+const liveBrowser = requestedSuite === "browser-live";
+if (liveBrowser && process.env.DEVCOLAB_APPROVE_LIVE_BROWSER !== "1")
+  throw new Error(
+    "Explicit approval is required for four synthetic Groq requests",
+  );
 if (liveReview && process.env.DEVCOLAB_APPROVE_LIVE_REVIEW !== "1")
   throw new Error(
     "Explicit approval is required for the single synthetic Groq request",
   );
-const suite = liveReview ? "reviews" : requestedSuite;
+const perfReview = requestedSuite === "reviews-perf";
+const suite = liveBrowser
+  ? "browser"
+  : liveReview || perfReview
+    ? "reviews"
+    : requestedSuite;
 if (
   suite !== "auth" &&
   suite !== "core" &&
@@ -42,8 +52,20 @@ const env = {
   DATABASE_URL: url.href,
   AUTH_TEST_RUN: database,
   NODE_ENV: "test",
-  DEVCOLAB_REVIEW_TEST_MODE: liveReview ? "live" : "deterministic",
+  DEVCOLAB_REVIEW_TEST_MODE: liveReview
+    ? "live"
+    : perfReview
+      ? "performance"
+      : "deterministic",
   DEVCOLAB_BROWSER_REVIEWS: suite === "browser" ? "1" : "0",
+  DEVCOLAB_BROWSER_LIVE: liveBrowser ? "1" : "0",
+  ...(liveBrowser
+    ? {
+        AI_REVIEW_GLOBAL: "1",
+        AI_REVIEW_PER_USER: "1",
+        AI_REVIEW_OUTPUT_TOKENS: "768",
+      }
+    : {}),
 };
 
 function run(command, args, options = {}) {
@@ -73,9 +95,20 @@ try {
   run("pnpm", ["db:deploy"], { env });
   if (suite !== "auth") run("pnpm", ["db:seed"], { env });
   if (suite === "browser")
-    run("pnpm", ["exec", "playwright", "test", ...process.argv.slice(3)], {
-      env,
-    });
+    run(
+      "pnpm",
+      [
+        "exec",
+        "playwright",
+        "test",
+        ...(liveBrowser
+          ? ["--grep", "bounded live Groq workspace review", "--retries=0"]
+          : process.argv.slice(3)),
+      ],
+      {
+        env,
+      },
+    );
   else
     run(
       "pnpm",
@@ -84,9 +117,33 @@ try {
         "@devcolab/collab-server",
         `test:${suite}:integration`,
         ...(liveReview ? ["-t", "opt-in synthetic live Groq review"] : []),
+        ...(perfReview
+          ? [
+              "-t",
+              "deterministic review performance sample",
+              "--disableConsoleIntercept",
+            ]
+          : []),
       ],
       { env },
     );
 } finally {
-  postgres(`DROP DATABASE "${database}" WITH (FORCE)`);
+  try {
+    postgres(`DROP DATABASE "${database}" WITH (FORCE)`);
+  } finally {
+    if (liveBrowser)
+      run("docker", [
+        "compose",
+        "-p",
+        "devcolab",
+        "exec",
+        "-T",
+        "redis",
+        "sh",
+        "-ec",
+        'export REDISCLI_AUTH="$REDIS_PASSWORD"; redis-cli --scan --pattern "$1" | while IFS= read -r key; do redis-cli UNLINK "$key" >/dev/null; done',
+        "sh",
+        `devcolab:browser:test:${database}:*`,
+      ]);
+  }
 }

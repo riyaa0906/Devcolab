@@ -40,3 +40,32 @@ it("validates pagination and bounded resource configuration", () => {
   expect(paged.safeParse({ offset: "10001" }).success).toBe(false);
   expect(() => readCoreSettings({ CORE_MAX_FILES: "0" })).toThrow();
 });
+
+it("rejects unsafe worker origins and header whitespace", async () => {
+  const { reviewSettings, workerConnection } =
+    await import("../src/reviews/settings.js");
+  const settings = reviewSettings({});
+  const env = {
+    AI_REVIEW_WORKER_ENABLED: "true",
+    AI_INTERNAL_SECRET: "x".repeat(32),
+  };
+  expect(workerConnection(env, settings).url.origin).toBe(
+    "http://127.0.0.1:8000",
+  );
+  for (const value of [
+    "http://example.invalid",
+    "https://user@example.invalid",
+    "https://example.invalid/path",
+    "https://example.invalid/?key=value",
+  ]) {
+    expect(() =>
+      workerConnection({ ...env, AI_SERVICE_URL: value }, settings),
+    ).toThrow("Invalid AI_SERVICE_URL");
+  }
+  expect(() =>
+    workerConnection(
+      { ...env, AI_INTERNAL_SECRET: env.AI_INTERNAL_SECRET + "\n" },
+      settings,
+    ),
+  ).toThrow("Invalid AI_INTERNAL_SECRET");
+});

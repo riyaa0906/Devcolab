@@ -1,0 +1,176 @@
+{
+  "config": {
+    "datasetVersion": "synthetic-v1",
+    "datasetSha256": "65a20df3b389de73a403dd463b2e8c5317a440e275ec2f148f10e20e00edbe1c",
+    "provider": "groq",
+    "profile": "phase9",
+    "model": "openai/gpt-oss-20b",
+    "agents": ["BUG_DETECTION"],
+    "cases": ["py-mean-empty", "ts-nan-length-clean"],
+    "attempts": 1,
+    "maxFindings": 2,
+    "outputTokenLimit": 768,
+    "paceSeconds": 61,
+    "maxRequests": 2,
+    "maxTokens": 7600,
+    "deadlines": [15.0, 35.0, 45.0],
+    "baseline": "99235fc172e547ac879a12e2ca032d32d3226e9a",
+    "promptSha256": "e8b47bc47c42aeb634646fb72e00c880516c55faf95c597946823ef8fa1e8fae",
+    "groqOutputMode": "strict"
+  },
+  "startedAt": "2026-12-01T11:48:39.739198+00:00",
+  "reservedRequests": 2,
+  "reservedTokens": 5791,
+  "lastStarted": 1796125780.782642,
+  "resumeAt": 0,
+  "results": {
+    "py-mean-empty": {
+      "result": {
+        "reviewId": "2dddced0-a6bd-5293-9c83-b33cb7bccb84",
+        "executionId": "88d9aeda-6431-5f1f-a5a7-5cda86b299a4",
+        "status": "COMPLETED",
+        "durationMs": 754,
+        "agents": [
+          {
+            "agent": "BUG_DETECTION",
+            "runId": "bf657ae5-15c5-4dfe-b847-6e5707e21d0d",
+            "status": "COMPLETED",
+            "attempts": [
+              {
+                "number": 1,
+                "provider": "groq",
+                "model": "openai/gpt-oss-20b",
+                "durationMs": 748,
+                "startedAt": "2026-12-01T11:48:39.784468Z",
+                "completedAt": "2026-12-01T11:48:40.533244Z",
+                "failure": null,
+                "inputTokens": 594,
+                "outputTokens": 269
+              }
+            ],
+            "failure": null
+          }
+        ],
+        "findings": [
+          {
+            "fileId": "c8f6f2ce-f32d-5c31-8792-8ca70db65e16",
+            "version": 1,
+            "category": "divide-by-zero",
+            "severity": "HIGH",
+            "title": "Division by zero when input list is empty",
+            "explanation": "The function computes sum(values) / len(values). If values is an empty list, len(values) is 0, causing a ZeroDivisionError. The code does not validate input length before division.",
+            "remediation": "Add a check for empty input and raise a clear exception or return a sentinel value. For example:\n\n    if not values:\n        raise ValueError(\"Cannot compute mean of empty sequence\")\n\n    return sum(values) / len(values)",
+            "startLine": 1,
+            "endLine": 2,
+            "provenance": [
+              {
+                "agent": "BUG_DETECTION",
+                "runId": "bf657ae5-15c5-4dfe-b847-6e5707e21d0d",
+                "attempt": 1
+              }
+            ],
+            "fingerprint": "716925d1772c2bb14f211c81801422834b78d72ba51f4fb4731e8db97b3d52d8"
+          }
+        ],
+        "severityCounts": {
+          "CRITICAL": 0,
+          "HIGH": 1,
+          "MEDIUM": 0,
+          "LOW": 0,
+          "INFO": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "httpStatus": 200,
+          "stage": "validated",
+          "inputTokens": 594,
+          "outputTokens": 269,
+          "reasoningTokens": 88,
+          "finishReason": "stop",
+          "contentMissing": false,
+          "truncated": false,
+          "agent": "BUG_DETECTION",
+          "provider": "groq",
+          "failure": null,
+          "retryAfterSeconds": null,
+          "durationMs": 748
+        }
+      ]
+    },
+    "ts-nan-length-clean": {
+      "result": {
+        "reviewId": "3be02352-892c-50fd-a05f-227f68ae6b06",
+        "executionId": "f44b17a0-674f-5add-b2d0-2746a353017d",
+        "status": "COMPLETED",
+        "durationMs": 1081,
+        "agents": [
+          {
+            "agent": "BUG_DETECTION",
+            "runId": "21ef69ff-1a41-481d-9720-f5b6b85bff0a",
+            "status": "COMPLETED",
+            "attempts": [
+              {
+                "number": 1,
+                "provider": "groq",
+                "model": "openai/gpt-oss-20b",
+                "durationMs": 1071,
+                "startedAt": "2026-12-01T11:49:40.817098Z",
+                "completedAt": "2026-12-01T11:49:41.888171Z",
+                "failure": null,
+                "inputTokens": 616,
+                "outputTokens": 524
+              }
+            ],
+            "failure": null
+          }
+        ],
+        "findings": [
+          {
+            "fileId": "cefc43ce-70ab-594b-baeb-376a6f05f977",
+            "version": 1,
+            "category": "negative-number",
+            "severity": "MEDIUM",
+            "title": "Array.from length error with negative numeric input",
+            "explanation": "When the input string represents a negative number, Number(raw) yields a negative value. Math.min(20, negative) returns the negative value, which is then used as the length argument to Array.from. Array.from expects a non\u2011negative integer length; a negative length causes a TypeError at runtime, leading to an unhandled exception.",
+            "remediation": "Validate the numeric value before constructing the array. Ensure the length is clamped to a non\u2011negative integer, e.g., by adding Math.max(0, Math.min(20, Number(raw))) or by returning an empty array for negative counts.",
+            "startLine": 2,
+            "endLine": 2,
+            "provenance": [
+              {
+                "agent": "BUG_DETECTION",
+                "runId": "21ef69ff-1a41-481d-9720-f5b6b85bff0a",
+                "attempt": 1
+              }
+            ],
+            "fingerprint": "7d504451e868eb3c76d97410208e55352aa39a11f1fcbb145f0f9766170429ef"
+          }
+        ],
+        "severityCounts": {
+          "CRITICAL": 0,
+          "HIGH": 0,
+          "MEDIUM": 1,
+          "LOW": 0,
+          "INFO": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "httpStatus": 200,
+          "stage": "validated",
+          "inputTokens": 616,
+          "outputTokens": 524,
+          "reasoningTokens": 323,
+          "finishReason": "stop",
+          "contentMissing": false,
+          "truncated": false,
+          "agent": "BUG_DETECTION",
+          "provider": "groq",
+          "failure": null,
+          "retryAfterSeconds": null,
+          "durationMs": 1071
+        }
+      ]
+    }
+  }
+}

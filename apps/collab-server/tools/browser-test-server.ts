@@ -48,6 +48,11 @@ async function startFixture() {
   if (!infra.database || !redisUrl)
     throw new Error("Browser fixture infrastructure required");
   const db = infra.database;
+  const live = process.env.DEVCOLAB_BROWSER_LIVE === "1";
+  if (live && process.env.DEVCOLAB_APPROVE_LIVE_BROWSER !== "1")
+    throw new Error(
+      "Explicit approval is required for the live browser fixture",
+    );
   const secret = randomBytes(32).toString("hex");
   const cwd = resolve("../ai-service");
   const child = spawn(
@@ -58,7 +63,8 @@ async function startFixture() {
       stdio: ["ignore", "pipe", "ignore"],
       env: {
         PATH: process.env.PATH,
-        DEVCOLAB_WORKER_TEST_MODE: "browser",
+        DEVCOLAB_WORKER_TEST_MODE: live ? "live" : "browser",
+        ...(live ? { AI_LIVE_TEST_ENABLED: "true" } : {}),
         DEVCOLAB_WORKER_TEST_SECRET: secret,
       },
     },
@@ -76,15 +82,17 @@ async function startFixture() {
     const port = await Promise.race([
       once(reader, "line").then(([line]) => Number(line)),
       exited.then(() => {
-        throw new Error("Deterministic AI fixture stopped");
+        throw new Error("AI fixture stopped before readiness");
       }),
     ]);
     const url = new URL(`http://127.0.0.1:${port}/internal/v1/reviews/execute`);
-    const limits = {
-      ...reviewSettings({}),
-      requestsPerMinute: 1000,
-      tokensPerMinute: 100000,
-    };
+    const limits = live
+      ? { ...reviewSettings(process.env), attempts: 1 }
+      : {
+          ...reviewSettings({}),
+          requestsPerMinute: 1000,
+          tokensPerMinute: 100000,
+        };
     const worker = startReviewWorker(
       connection,
       db,

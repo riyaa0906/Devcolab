@@ -155,3 +155,7 @@ Phase 8 adds authenticated review submission and a separate BullMQ worker that r
 ## Workspace AI reviews
 
 Start the AI service and review worker to submit reviews from the workspace. See the [frontend workflow](docs/frontend.md#run-an-ai-review), the [worker setup](docs/review-worker.md), and the [review lifecycle event contract](docs/realtime.md#review-lifecycle-hints).
+
+## Evaluation and reliability
+
+The [AI evaluation guide](docs/ai-evaluation.md) describes the annotated synthetic benchmark, semantic adjudication and explicitly gated live commands. The [performance and security guide](docs/performance-security.md) records deterministic infrastructure measurements, local telemetry and the security review.

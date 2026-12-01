@@ -1,0 +1,188 @@
+{
+  "review": {
+    "id": "c8c12e36-559e-4e05-a38e-719a3a63e996",
+    "sessionId": "ed4a621e-c931-415c-bce2-496ab132b7d3",
+    "status": "COMPLETED",
+    "createdAt": "2026-12-01T12:01:07.784Z",
+    "startedAt": "2026-12-01T12:01:09.189Z",
+    "completedAt": "2026-12-01T12:01:10.252Z",
+    "progress": "COMPLETED",
+    "selectedAgents": [
+      "BUG_DETECTION",
+      "CODE_QUALITY",
+      "SECURITY_ANALYSIS",
+      "TEST_GENERATION"
+    ],
+    "failure": null,
+    "findings": [
+      {
+        "severity": "CRITICAL",
+        "count": 0
+      },
+      {
+        "severity": "HIGH",
+        "count": 1
+      },
+      {
+        "severity": "MEDIUM",
+        "count": 0
+      },
+      {
+        "severity": "LOW",
+        "count": 1
+      },
+      {
+        "severity": "INFO",
+        "count": 0
+      }
+    ],
+    "executions": [
+      {
+        "status": "PENDING",
+        "count": 0
+      },
+      {
+        "status": "RUNNING",
+        "count": 0
+      },
+      {
+        "status": "COMPLETED",
+        "count": 4
+      },
+      {
+        "status": "FAILED",
+        "count": 0
+      },
+      {
+        "status": "CANCELLED",
+        "count": 0
+      }
+    ]
+  },
+  "agents": [
+    {
+      "id": "25ceb279-5524-4d9d-9aba-63dbfeff0e01",
+      "type": "BUG_DETECTION",
+      "attempt": 1,
+      "status": "COMPLETED",
+      "startedAt": "2026-12-01T12:01:09.256Z",
+      "completedAt": "2026-12-01T12:01:09.940Z",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "durationMs": 683,
+      "inputTokens": 574,
+      "outputTokens": 157,
+      "failure": null
+    },
+    {
+      "id": "59b0b3f6-1cf9-4899-9c48-7d2bae3d17d6",
+      "type": "SECURITY_ANALYSIS",
+      "attempt": 1,
+      "status": "COMPLETED",
+      "startedAt": "2026-12-01T12:01:09.270Z",
+      "completedAt": "2026-12-01T12:01:09.925Z",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "durationMs": 654,
+      "inputTokens": 582,
+      "outputTokens": 40,
+      "failure": null
+    },
+    {
+      "id": "17c77efc-a99b-4199-a3c1-9956e10f0b5f",
+      "type": "CODE_QUALITY",
+      "attempt": 1,
+      "status": "COMPLETED",
+      "startedAt": "2026-12-01T12:01:09.270Z",
+      "completedAt": "2026-12-01T12:01:10.227Z",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "durationMs": 956,
+      "inputTokens": 567,
+      "outputTokens": 65,
+      "failure": null
+    },
+    {
+      "id": "d4c5945c-1770-49b7-923c-c734b15640d2",
+      "type": "TEST_GENERATION",
+      "attempt": 1,
+      "status": "COMPLETED",
+      "startedAt": "2026-12-01T12:01:09.271Z",
+      "completedAt": "2026-12-01T12:01:09.928Z",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "durationMs": 656,
+      "inputTokens": 579,
+      "outputTokens": 156,
+      "failure": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "b09439fe-b337-4a5a-aa9b-e8fadf3e7692",
+      "fileId": "e44fdaa9-bf5d-45e8-afaa-eedab32f41ed",
+      "category": "logic",
+      "severity": "HIGH",
+      "title": "Incorrect arithmetic operation in add function",
+      "explanation": "The add function returns the result of a minus b instead of a plus b, leading to incorrect behavior for all callers.",
+      "remediation": "Replace the subtraction operator with addition: `export const add = (a: number, b: number) => a + b;`",
+      "startLine": 1,
+      "endLine": 1,
+      "agentRun": {
+        "id": "25ceb279-5524-4d9d-9aba-63dbfeff0e01",
+        "type": "BUG_DETECTION"
+      },
+      "fingerprint": "dbf63c84438f10c4c91cff6f641ae9dad9bf04ebc90633867ebcf74586303d63",
+      "provenance": [
+        {
+          "agent": "BUG_DETECTION",
+          "runId": "4531e879-320c-454d-8a10-634bddfd0b4c",
+          "attempt": 1,
+          "version": 1,
+          "agentRunId": "25ceb279-5524-4d9d-9aba-63dbfeff0e01"
+        }
+      ],
+      "reviewedFile": {
+        "version": 1
+      }
+    },
+    {
+      "id": "6410ea20-4b1e-4507-8f1d-deae5c18e9b8",
+      "fileId": "e44fdaa9-bf5d-45e8-afaa-eedab32f41ed",
+      "category": "test-suggestion",
+      "severity": "LOW",
+      "title": "Verify add function performs addition",
+      "explanation": "The implementation of add currently returns a - b, which performs subtraction instead of addition. A test should confirm that add returns the sum of its arguments to catch this logic error.",
+      "remediation": "Add a unit test that calls add with known values and asserts that the result equals their sum.",
+      "startLine": 1,
+      "endLine": 1,
+      "agentRun": {
+        "id": "d4c5945c-1770-49b7-923c-c734b15640d2",
+        "type": "TEST_GENERATION"
+      },
+      "fingerprint": "9128570c5cc79aa097894024b536ccb1b266d2f75aa93eac2ec8625935c42888",
+      "provenance": [
+        {
+          "agent": "TEST_GENERATION",
+          "runId": "84608b36-5cda-4bcb-aad7-6b3b053d95f5",
+          "attempt": 1,
+          "version": 1,
+          "agentRunId": "d4c5945c-1770-49b7-923c-c734b15640d2"
+        }
+      ],
+      "reviewedFile": {
+        "version": 1
+      }
+    }
+  ],
+  "snapshot": {
+    "fileId": "e44fdaa9-bf5d-45e8-afaa-eedab32f41ed",
+    "revision": {
+      "version": 1,
+      "path": "src/add.ts",
+      "language": "typescript",
+      "createdAt": "2026-12-01T12:01:07.526Z",
+      "source": "export const add = (a: number, b: number) => a - b;\n"
+    }
+  }
+}

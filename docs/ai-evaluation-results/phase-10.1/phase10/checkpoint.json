@@ -1,0 +1,168 @@
+{
+  "config": {
+    "datasetVersion": "synthetic-v1",
+    "datasetSha256": "65a20df3b389de73a403dd463b2e8c5317a440e275ec2f148f10e20e00edbe1c",
+    "provider": "groq",
+    "profile": "phase10",
+    "model": "openai/gpt-oss-20b",
+    "agents": ["BUG_DETECTION"],
+    "cases": ["py-mean-empty", "ts-nan-length-clean"],
+    "attempts": 1,
+    "maxFindings": 2,
+    "outputTokenLimit": 768,
+    "paceSeconds": 61,
+    "maxRequests": 2,
+    "maxTokens": 7600,
+    "deadlines": [15.0, 35.0, 45.0],
+    "baseline": "99235fc172e547ac879a12e2ca032d32d3226e9a",
+    "promptSha256": "e7e7202e66d9bb17daeaa23e6bd7769327fa33d142e346fc90f63d78655f4215",
+    "groqOutputMode": "strict"
+  },
+  "startedAt": "2026-12-01T11:55:18.024291+00:00",
+  "reservedRequests": 2,
+  "reservedTokens": 5627,
+  "lastStarted": 1796126179.058018,
+  "resumeAt": 0,
+  "results": {
+    "py-mean-empty": {
+      "result": {
+        "reviewId": "2dddced0-a6bd-5293-9c83-b33cb7bccb84",
+        "executionId": "88d9aeda-6431-5f1f-a5a7-5cda86b299a4",
+        "status": "COMPLETED",
+        "durationMs": 542,
+        "agents": [
+          {
+            "agent": "BUG_DETECTION",
+            "runId": "095252ed-1dc0-4015-ae08-e299d05e1ae6",
+            "status": "COMPLETED",
+            "attempts": [
+              {
+                "number": 1,
+                "provider": "groq",
+                "model": "openai/gpt-oss-20b",
+                "durationMs": 538,
+                "startedAt": "2026-12-01T11:55:18.061183Z",
+                "completedAt": "2026-12-01T11:55:18.599223Z",
+                "failure": null,
+                "inputTokens": 572,
+                "outputTokens": 31
+              }
+            ],
+            "failure": null
+          }
+        ],
+        "findings": [],
+        "severityCounts": {
+          "CRITICAL": 0,
+          "HIGH": 0,
+          "MEDIUM": 0,
+          "LOW": 0,
+          "INFO": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "httpStatus": 200,
+          "stage": "validated",
+          "quota": {
+            "limit_requests": 1000,
+            "remaining_requests": 999,
+            "limit_tokens": 8000,
+            "remaining_tokens": 7269
+          },
+          "inputTokens": 572,
+          "outputTokens": 31,
+          "reasoningTokens": 14,
+          "finishReason": "stop",
+          "contentMissing": false,
+          "truncated": false,
+          "agent": "BUG_DETECTION",
+          "provider": "groq",
+          "failure": null,
+          "retryAfterSeconds": null,
+          "durationMs": 538
+        }
+      ]
+    },
+    "ts-nan-length-clean": {
+      "result": {
+        "reviewId": "3be02352-892c-50fd-a05f-227f68ae6b06",
+        "executionId": "f44b17a0-674f-5add-b2d0-2746a353017d",
+        "status": "COMPLETED",
+        "durationMs": 1265,
+        "agents": [
+          {
+            "agent": "BUG_DETECTION",
+            "runId": "48745f89-fb46-4f2f-bc0d-c805a8b349f6",
+            "status": "COMPLETED",
+            "attempts": [
+              {
+                "number": 1,
+                "provider": "groq",
+                "model": "openai/gpt-oss-20b",
+                "durationMs": 1201,
+                "startedAt": "2026-12-01T11:56:19.136988Z",
+                "completedAt": "2026-12-01T11:56:20.338590Z",
+                "failure": null,
+                "inputTokens": 594,
+                "outputTokens": 390
+              }
+            ],
+            "failure": null
+          }
+        ],
+        "findings": [
+          {
+            "fileId": "cefc43ce-70ab-594b-baeb-376a6f05f977",
+            "version": 1,
+            "category": "array",
+            "severity": "HIGH",
+            "title": "Array.from fails with negative length",
+            "explanation": "The function uses `Array.from({length: Math.min(20, Number(raw))})`. If `raw` is a string that parses to a negative number (e.g., \"-5\"), `Number(raw)` is negative, `Math.min(20, -5)` yields -5, and `Array.from({length: -5})` throws a TypeError at runtime. The code comments only mention non\u2011numeric inputs, not negative numeric inputs, so this edge case is unhandled.",
+            "remediation": "Add a guard to ensure the parsed number is non\u2011negative before creating the array, e.g., `const count = Math.max(0, Math.min(20, Number(raw)))`. If `Number(raw)` is NaN or negative, return an empty array. Also consider validating the input string for numeric format before conversion.",
+            "startLine": 1,
+            "endLine": 2,
+            "provenance": [
+              {
+                "agent": "BUG_DETECTION",
+                "runId": "48745f89-fb46-4f2f-bc0d-c805a8b349f6",
+                "attempt": 1
+              }
+            ],
+            "fingerprint": "7dbd6e9a37325ab6cd178304cd70c516bfa9bd92bb9d60059ae3f591efc004f9"
+          }
+        ],
+        "severityCounts": {
+          "CRITICAL": 0,
+          "HIGH": 1,
+          "MEDIUM": 0,
+          "LOW": 0,
+          "INFO": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "httpStatus": 200,
+          "stage": "validated",
+          "quota": {
+            "limit_requests": 1000,
+            "remaining_requests": 998,
+            "limit_tokens": 8000,
+            "remaining_tokens": 7237
+          },
+          "inputTokens": 594,
+          "outputTokens": 390,
+          "reasoningTokens": 143,
+          "finishReason": "stop",
+          "contentMissing": false,
+          "truncated": false,
+          "agent": "BUG_DETECTION",
+          "provider": "groq",
+          "failure": null,
+          "retryAfterSeconds": null,
+          "durationMs": 1201
+        }
+      ]
+    }
+  }
+}

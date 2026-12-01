@@ -52,7 +52,7 @@ uv sync --project apps/ai-service --locked
 pnpm test:reviews
 ```
 
-Live Groq execution through the complete worker pipeline remains unverified. Phase 7 verified the standalone Groq graph, and Phase 8 verified the full worker path with deterministic providers. The following separate command is for explicitly approved live verification. Confirm free quota and configure the ignored AI-service file with a Groq key and both live flags. The command runs one synthetic bug detection task via Groq `openai/gpt-oss-20b`, with one worker claim, one provider attempt and at most 768 completion tokens.
+Phase 7 verified the standalone Groq graph, and Phase 8 verified the full worker path with deterministic providers. The following single-agent worker command is available for separately approved live verification. Confirm free quota and configure the ignored AI-service file with a Groq key and both live flags. The command runs one synthetic bug detection task via Groq `openai/gpt-oss-20b`, with one worker claim, one provider attempt and at most 768 completion tokens.
 
 ```sh
 DEVCOLAB_APPROVE_LIVE_REVIEW=1 pnpm test:reviews:live
@@ -62,4 +62,27 @@ DEVCOLAB_APPROVE_LIVE_REVIEW=1 pnpm test:reviews:live
 
 The [workspace interface](frontend.md#run-an-ai-review) now submits saved revisions and displays persisted status and findings. The worker's terminal FastAPI transport remains in place. Collaboration servers derive review-level freshness hints from committed PostgreSQL state.
 
-For an explicitly approved browser live check, start the normal services, confirm free Groq quota, enable the worker, and set `AI_PRIMARY_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-20b` and `AI_LIVE_ENABLED=true` in the AI service's ignored environment. Select only **Bug Detection** for one small synthetic file, such as a function that subtracts where it promises to add. Submit once. Set `AI_REVIEW_ATTEMPTS=1` for the worker to bound this check to one claim, and use the default 768 output-token ceiling. Keep other pending reviews out of the live queue before enabling execution. This browser check is opt-in and is separate from deterministic testing.
+### Phase 10.1 browser verification
+
+On December 1, 2026, the actual workspace submitted one synthetic arithmetic review and received HTTP 202. The API saved revision 1 of `src/add.ts` in PostgreSQL. Redis/BullMQ dispatched the job, the worker claimed it once, authenticated to FastAPI, and LangGraph invoked Groq `openai/gpt-oss-20b` for all four agents. Validated results persisted in PostgreSQL and the browser showed `COMPLETED`. The worker used one attempt per agent, with no provider fallback and no retry.
+
+The 62-byte combined source and path reserved 7,200 tokens across four agents with the normal worker formula and 768 completion tokens per agent. This fit the worker's 7,600-token minute budget. The preceding benchmark response reported 7,237 tokens remaining in the minute and 998 requests remaining for the day. The application started after a minute of cooldown. In total, the benchmark and application exercise used eight live generation requests. [Groq rate-limit headers](https://console.groq.com/docs/rate-limits#rate-limit-headers)
+
+| Agent             | Persisted status     | Attempt duration | Input / completion tokens |
+| ----------------- | -------------------- | ---------------: | ------------------------: |
+| Bug Detection     | COMPLETED, attempt 1 |           683 ms |                 574 / 157 |
+| Security Analysis | COMPLETED, attempt 1 |           654 ms |                  582 / 40 |
+| Code Quality      | COMPLETED, attempt 1 |           956 ms |                  567 / 65 |
+| Test Generation   | COMPLETED, attempt 1 |           656 ms |                 579 / 156 |
+
+The stored acceptance-to-completion interval was 2,468 ms, including 1,405 ms before claim and 1,063 ms from claim through persistence. The four agents ran concurrently. The review stored two findings at `src/add.ts:1` on revision 1, a HIGH arithmetic bug and a LOW test suggestion. Each retained agent and attempt provenance. Playwright checked the exact saved source, review status after a refresh, severity filtering, and the historical Monaco line decoration. These timings describe one isolated local live review. Intermediate agent events remain internal to FastAPI.
+
+[Persisted API evidence](ai-evaluation-results/phase-10.1/live-groq-evidence.json) · [Completed review](screenshots/live-groq-review.png) · [Filtered findings](screenshots/live-groq-findings.png) · [Historical source highlighting](screenshots/live-groq-source.png)
+
+For a separately approved reproduction, confirm that at least four requests and 7,200 tokens fit the available quota, start the local DevColab PostgreSQL and Redis services, and install Playwright Chromium. The ignored AI-service environment must already enable live generation and contain a Groq key. The runner opens an isolated test database and Redis namespace and enables the live-test flag only for its FastAPI subprocess.
+
+```sh
+DEVCOLAB_APPROVE_LIVE_BROWSER=1 node scripts/test-auth.mjs browser-live
+```
+
+The command runs only the synthetic browser case with Playwright retries disabled. Check its result before deciding whether to authorize another run. The isolated database is dropped and the namespaced Redis data is removed at teardown.

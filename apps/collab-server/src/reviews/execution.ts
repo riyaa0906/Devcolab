@@ -1,3 +1,4 @@
+import { reviewTelemetry } from "./telemetry.js";
 import { randomUUID } from "node:crypto";
 import type { AIReviewExecutionRequest } from "@devcolab/shared-types";
 import { z } from "zod";
@@ -11,7 +12,7 @@ export async function claim(
   id: string,
   settings: ReviewSettings,
 ) {
-  return db.$transaction(async (tx) => {
+  const decision = await db.$transaction(async (tx) => {
     // One lock coordinates all workers' reservations and cross-process concurrency.
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(781204, 2)`;
     await tx.$queryRaw`SELECT id FROM "AIReview" WHERE id = ${id}::uuid FOR UPDATE`;
@@ -105,7 +106,7 @@ export async function claim(
           ),
         },
       });
-      return;
+      return { deferred: true, tokens };
     }
 
     const executionId = randomUUID();
@@ -138,8 +139,29 @@ export async function claim(
         language: z.enum(languages).parse(revision.language),
       })),
     };
-    return { payload, count: review.executionCount + 1 };
+    return {
+      payload,
+      count: review.executionCount + 1,
+      tokens,
+      queueWaitMs: Math.max(0, now.getTime() - review.createdAt.getTime()),
+    };
   });
+  if (decision && "deferred" in decision) {
+    reviewTelemetry("review_budget_deferred", {
+      reviewId: id,
+      estimatedTokens: decision.tokens,
+    });
+    return;
+  }
+  if (decision)
+    reviewTelemetry("review_claimed", {
+      reviewId: id,
+      executionId: decision.payload.executionId,
+      attempt: decision.count,
+      estimatedTokens: decision.tokens,
+      queueWaitMs: decision.queueWaitMs,
+    });
+  return decision;
 }
 
 async function fence(
@@ -154,6 +176,14 @@ async function fence(
     AND "leaseUntil" > clock_timestamp() FOR UPDATE
   `;
   return rows.length === 1;
+}
+
+function persistedStatus(result: Awaited<ReturnType<ReviewClient>>) {
+  return result.status === "TIMED_OUT"
+    ? result.agents.some((agent) => agent.status === "COMPLETED")
+      ? "PARTIAL"
+      : "FAILED"
+    : result.status;
 }
 
 export async function persist(
@@ -203,12 +233,7 @@ export async function persist(
         };
       }),
     });
-    const status =
-      result.status === "TIMED_OUT"
-        ? result.agents.some((agent) => agent.status === "COMPLETED")
-          ? "PARTIAL"
-          : "FAILED"
-        : result.status;
+    const status = persistedStatus(result);
     await tx.aIReview.update({
       where: { id: request.reviewId },
       data: {
@@ -238,11 +263,23 @@ export async function executeReview(
   if (!execution) return;
   const { payload, count } = execution;
   let result: Awaited<ReturnType<ReviewClient>>;
+  const httpStarted = performance.now();
+  const identifiers = { reviewId, executionId: payload.executionId };
   try {
     result = await client(payload);
+    reviewTelemetry("review_http_finished", {
+      ...identifiers,
+      durationMs: Math.round(performance.now() - httpStarted),
+      status: result.status,
+    });
   } catch (error) {
     if (!(error instanceof ReviewClientError)) throw error;
-    await db.$transaction(async (tx) => {
+    reviewTelemetry("review_http_finished", {
+      ...identifiers,
+      durationMs: Math.round(performance.now() - httpStarted),
+      failure: error.code,
+    });
+    const retried = await db.$transaction(async (tx) => {
       if (!(await fence(tx, reviewId, payload.executionId))) return;
       // Bound Retry-After deferrals. A longer upstream request is a terminal rate-limit failure.
       const retry =
@@ -264,8 +301,21 @@ export async function executeReview(
           nextExecutionAt: retry ? new Date(Date.now() + delay) : null,
         },
       });
+      return retry;
     });
+    if (retried !== undefined)
+      reviewTelemetry(
+        retried ? "review_retry_scheduled" : "review_terminal_failure",
+        { ...identifiers, failure: error.code },
+      );
     return;
   }
-  await persist(db, payload, result);
+  const persistenceStarted = performance.now();
+  if (await persist(db, payload, result))
+    reviewTelemetry("review_result_persisted", {
+      ...identifiers,
+      durationMs: Math.round(performance.now() - persistenceStarted),
+      status: persistedStatus(result),
+      findings: result.findings.length,
+    });
 }

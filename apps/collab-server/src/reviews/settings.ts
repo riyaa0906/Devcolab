@@ -54,7 +54,7 @@ export function workerConnection(
   )
     throw new Error("Invalid AI_SERVICE_URL");
   const secret = env.AI_INTERNAL_SECRET;
-  if (!secret || !/^[\x21-\x7e]{32,}$/.test(secret))
+  if (!secret || secret.length < 32 || /[^\x21-\x7e]/.test(secret))
     throw new Error("Invalid AI_INTERNAL_SECRET");
   if (settings.lease < settings.timeout + 5000)
     throw new Error(

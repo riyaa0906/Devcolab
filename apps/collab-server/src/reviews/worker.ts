@@ -1,3 +1,4 @@
+import { reviewTelemetry } from "./telemetry.js";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ReviewJobPayload } from "@devcolab/shared-types";
@@ -47,6 +48,7 @@ export async function dispatch(
       { reviewId: review.id },
       { jobId: review.id, attempts: 1 },
     );
+    reviewTelemetry("review_dispatched", { reviewId: review.id });
     if (!review.dispatchedAt) {
       // Never overwrite progress if the worker claims the freshly enqueued job first.
       await db.aIReview.updateMany({

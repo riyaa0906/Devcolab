@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     groq_output_mode: Literal["strict", "json"] = "strict"
     live_enabled: bool = False
     live_test_enabled: bool = False
+    review_log_json: bool = False
     internal_secret: SecretStr | None = None
     attempt_timeout: Annotated[float, Field(gt=0, le=60)] = 15
     agent_timeout: Annotated[float, Field(gt=0, le=120)] = 35

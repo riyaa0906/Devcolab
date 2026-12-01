@@ -1,3 +1,4 @@
+import { reviewTelemetry } from "../reviews/telemetry.js";
 import { reviewSettings } from "../reviews/settings.js";
 import {
   reviewOptions,
@@ -86,6 +87,15 @@ export function coreRoutes(
       if (mode !== "read" && notifications) {
         const event = committedEvent(req, sessionId.data, uid(req), value);
         if (event) notify(() => notifications.workspace(event));
+      }
+      if (
+        status === 202 &&
+        value &&
+        typeof value === "object" &&
+        "reviewId" in value &&
+        typeof value.reviewId === "string"
+      ) {
+        reviewTelemetry("review_accepted", { reviewId: value.reviewId });
       }
       if (status === 204) res.status(204).end();
       else res.status(status).json(value);

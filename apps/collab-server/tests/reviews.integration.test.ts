@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { availableParallelism, platform, release, arch } from "node:os";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { Queue } from "bullmq";
 import request from "supertest";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { readAuthSettings } from "../src/auth/settings.js";
 import { createInfrastructure } from "../src/infra/index.js";
@@ -610,4 +611,187 @@ it.runIf(live)(
     );
   },
   65000,
+);
+
+it("honors a bounded Retry-After response without allowing an early second claim", async () => {
+  const f = await fixture("retry-after", "viewer");
+  const accepted = await submit(f, randomUUID(), "viewer", [
+    "BUG_DETECTION",
+  ]).expect(202);
+  const id = accepted.body.reviewId as string;
+  const source = createServer((_req, res) => {
+    res.writeHead(429, { "Retry-After": "30" });
+    res.end();
+  });
+  source.listen(0, "127.0.0.1");
+  await once(source, "listening");
+  try {
+    const address = source.address();
+    assert.ok(address && typeof address === "object");
+    const before = Date.now();
+    await executeReview(
+      database,
+      id,
+      aiClient(
+        { url: new URL(`http://127.0.0.1:${address.port}`), secret },
+        3500,
+      ),
+      settings,
+    );
+    const state = await database.aIReview.findUniqueOrThrow({ where: { id } });
+    expect(state).toMatchObject({
+      status: "QUEUED",
+      failureCode: "AI_RATE_LIMIT",
+      executionCount: 1,
+    });
+    expect(state.nextExecutionAt!.getTime()).toBeGreaterThanOrEqual(
+      before + 30000,
+    );
+    expect(await claim(database, id, settings)).toBeUndefined();
+  } finally {
+    source.close();
+    await once(source, "close");
+  }
+});
+
+it.runIf(process.env.DEVCOLAB_REVIEW_TEST_MODE === "performance")(
+  "deterministic review performance sample",
+  async () => {
+    type WorkerTiming = {
+      event: string;
+      reviewId: string;
+      durationMs?: number;
+      queueWaitMs?: number;
+    };
+    const entries: WorkerTiming[] = [];
+    const original = console.info.bind(console);
+    const spy = vi
+      .spyOn(console, "info")
+      .mockImplementation((message: unknown) => {
+        if (typeof message === "string" && message.startsWith("{")) {
+          const event = JSON.parse(message);
+          if (event.service === "collab-server")
+            entries.push(event as WorkerTiming);
+        }
+      });
+    vi.stubEnv("AI_REVIEW_LOG_JSON", "1");
+    worker = startReviewWorker(
+      connection,
+      database,
+      aiClient({ url: endpoint, secret }, settings.timeout),
+      { ...settings, concurrency: 2 },
+      prefix,
+    );
+    let current: Promise<void> | undefined;
+    const tick = setInterval(() => {
+      if (!current)
+        current = dispatch(database, queue).finally(() => {
+          current = undefined;
+        });
+    }, 25);
+    const users = ["owner", "contributor"];
+    async function sample(index: number) {
+      const user = users[index % users.length];
+      const f = await fixture("synthetic benchmark source", user);
+      const started = performance.now();
+      const accepted = await submit(f, randomUUID(), user, [
+        "BUG_DETECTION",
+      ]).expect(202);
+      const submitMs = performance.now() - started;
+      const id = accepted.body.reviewId as string;
+      const row = await terminal(id);
+      const retrieved = performance.now();
+      const review = await call("get", f.url + "/reviews/" + id, user).expect(
+        200,
+      );
+      expect(review.body.status).toBe(row.status);
+      const claim = entries.find(
+        (item) => item.reviewId === id && item.event === "review_claimed",
+      );
+      const http = entries.find(
+        (item) => item.reviewId === id && item.event === "review_http_finished",
+      );
+      const persistence = entries.find(
+        (item) =>
+          item.reviewId === id && item.event === "review_result_persisted",
+      );
+      assert.ok(
+        claim?.queueWaitMs !== undefined &&
+          http?.durationMs !== undefined &&
+          persistence?.durationMs !== undefined,
+      );
+      expect(row.agentRuns).toHaveLength(1);
+      return {
+        completed: row.status === "COMPLETED",
+        submitMs,
+        queueMs: claim.queueWaitMs,
+        workerMs: row.completedAt!.getTime() - row.startedAt!.getTime(),
+        httpMs: http.durationMs,
+        persistenceMs: persistence.durationMs,
+        resultGetMs: performance.now() - retrieved,
+        endToEndMs: performance.now() - started,
+      };
+    }
+    try {
+      const warmup = await Promise.all([sample(0), sample(1)]);
+      warmup.push(...(await Promise.all([sample(2), sample(3)])));
+      const start = performance.now();
+      const runs: Awaited<ReturnType<typeof sample>>[] = [];
+      for (let index = 0; index < 24; index += 2)
+        runs.push(...(await Promise.all([sample(index), sample(index + 1)])));
+      const elapsedMs = performance.now() - start;
+      const summarize = (values: number[]) => {
+        values.sort((a, b) => a - b);
+        const percentile = (p: number) =>
+          Number(values[Math.ceil(values.length * p) - 1].toFixed(2));
+        return {
+          p50: percentile(0.5),
+          p95: percentile(0.95),
+          max: percentile(1),
+        };
+      };
+      const completed = runs.filter((row) => row.completed).length;
+      original(
+        JSON.stringify({
+          kind: "devcolab-deterministic-load",
+          samples: runs.length,
+          warmup: warmup.length,
+          warmupEndToEndMs: summarize(warmup.map((row) => row.endToEndMs)),
+          concurrency: 2,
+          dispatchIntervalMs: 25,
+          fixtureDelayMs: 120,
+          agentCount: 1,
+          host: {
+            platform: platform(),
+            release: release(),
+            arch: arch(),
+            logicalParallelism: availableParallelism(),
+          },
+          completed,
+          failures: runs.length - completed,
+          completedPerSecond: completed / (elapsedMs / 1000),
+          latencyMs: Object.fromEntries(
+            (
+              [
+                "submitMs",
+                "queueMs",
+                "workerMs",
+                "httpMs",
+                "persistenceMs",
+                "resultGetMs",
+                "endToEndMs",
+              ] as const
+            ).map((key) => [key, summarize(runs.map((row) => row[key]))]),
+          ),
+        }),
+      );
+      expect(completed).toBe(24);
+    } finally {
+      clearInterval(tick);
+      await current;
+      spy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  },
+  40000,
 );

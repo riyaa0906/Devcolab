@@ -70,3 +70,7 @@ The [review worker](review-worker.md) reconciles durable PostgreSQL reviews into
 ## Phase 9 workspace AI review
 
 The workspace submits explicit immutable revision selections through the existing authenticated asynchronous route. Collaboration servers observe committed lifecycle changes in PostgreSQL and provide membership-checked Socket.IO invalidation hints. The browser reads authoritative history through REST and uses bounded polling for recovery. Phase 9 adds no database migration.
+
+## Phase 10 evaluation and observability
+
+The [evaluation harness](ai-evaluation.md) separates labelled synthetic contract verification from adjudicated model quality. The collaboration worker and AI service can emit correlated, sanitized JSON timing events locally. Review delivery continues to use committed database state and membership-checked hints. See the [performance and security guide](performance-security.md).

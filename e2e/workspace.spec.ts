@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const demonstration = "docs/screenshots";
@@ -707,6 +708,100 @@ const creation = (page: Page) =>
       response.request().method() === "POST" &&
       /\/sessions\/[^/]+\/reviews$/.test(response.url()),
   );
+
+test("bounded live Groq workspace review", async ({ page }, info) => {
+  test.skip(
+    process.env.DEVCOLAB_BROWSER_LIVE !== "1",
+    "Explicit live run only",
+  );
+  test.setTimeout(110_000);
+  const source = "export const add = (a: number, b: number) => a - b;\n";
+  await account(page, "Live Review Demo");
+  await session(page, "Synthetic Arithmetic Review");
+  await reviewFile(page, "src/add.ts", "typescript", source);
+  await reviewButton(page).click();
+  await expect(
+    reviewDialog(page).getByRole("checkbox", { checked: true }),
+  ).toHaveCount(5);
+  const accepted = creation(page);
+  await reviewDialog(page)
+    .getByRole("button", { name: "Submit review", exact: true })
+    .click();
+  const response = await accepted;
+  expect(response.status()).toBe(202);
+  const request = response.request().postDataJSON();
+  expect(request.agents).toHaveLength(4);
+  expect(request.files).toHaveLength(1);
+  expect(request.files[0].expectedRevision).toBe(1);
+  const { reviewId } = await response.json();
+  const detail = `${response.url()}/${reviewId}`;
+  const terminal =
+    /Review completed\.|Some agents did not complete|Review failed\.|Review timed out\./;
+  await expect(reviewStatus(page)).toContainText(terminal, { timeout: 65_000 });
+
+  const evidence = await page.evaluate(
+    async ({ detail, fileId }) => {
+      async function read(path: string) {
+        const response = await fetch(detail + path, { credentials: "include" });
+        if (!response.ok)
+          throw new Error(`Review evidence request failed: ${response.status}`);
+        return response.json();
+      }
+      const [review, agents, findings, snapshot] = await Promise.all([
+        read(""),
+        read("/agents"),
+        read("/findings"),
+        read(`/files/${fileId}`),
+      ]);
+      return {
+        review,
+        agents: agents.items,
+        findings: findings.items,
+        snapshot,
+      };
+    },
+    { detail, fileId: request.files[0].fileId },
+  );
+  await writeFile(
+    info.outputPath("live-groq-evidence.json"),
+    JSON.stringify(evidence, null, 2),
+  );
+  expect(evidence.snapshot.revision.source).toBe(source);
+  expect(evidence.snapshot.revision.version).toBe(1);
+  expect(evidence.agents).toHaveLength(4);
+  for (const agent of evidence.agents) {
+    expect(agent.attempt).toBe(1);
+    expect(agent.provider).toBe("groq");
+    expect(agent.model).toBe("openai/gpt-oss-20b");
+  }
+  await page.reload();
+  await expect(reviewStatus(page)).toContainText(terminal);
+  const photo = (name: string) =>
+    page.screenshot({
+      path: `${demonstration}/live-groq-${name}.png`,
+      animations: "disabled",
+      style: "[data-sonner-toaster] { visibility: hidden !important; }",
+    });
+  await photo("review");
+  if (!evidence.findings.length) return;
+  const finding = evidence.findings[0];
+  expect(finding.provenance.length).toBeGreaterThan(0);
+  await page.getByLabel("Severity").selectOption(finding.severity);
+  const heading = page
+    .getByRole("heading", { name: finding.title, exact: true })
+    .first();
+  await heading.scrollIntoViewIfNeeded();
+  await photo("findings");
+  await heading
+    .locator("..")
+    .getByRole("button", { name: /Revision 1 · lines/ })
+    .click();
+  await expect(page.locator(".editor-status")).toContainText(
+    "Historical revision 1",
+  );
+  await expect(page.locator(".review-finding-line").first()).toBeVisible();
+  await photo("source");
+});
 
 test("AI review submits two saved files, updates a viewer, and preserves historical navigation", async ({
   page,

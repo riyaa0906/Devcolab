@@ -203,11 +203,24 @@ class RestProvider:
             }:
                 payload.update(reasoning_effort="low", include_reasoning=False)
         status: int | None = None
+        quota: dict[str, int] = {}
         try:
             async with self.client.stream(
                 "POST", url, headers=headers, json=payload
             ) as response:
                 status = response.status_code
+                if self.name == "groq":
+                    for kind in ("requests", "tokens"):
+                        for field in ("limit", "remaining"):
+                            value = response.headers.get(
+                                f"x-ratelimit-{field}-{kind}", ""
+                            )
+                            if (
+                                value.isascii()
+                                and value.isdecimal()
+                                and len(value) <= 12
+                            ):
+                                quota[f"{field}_{kind}"] = int(value)
                 if status in {401, 403}:
                     raise ProviderError(
                         "AUTHENTICATION",
@@ -266,6 +279,8 @@ class RestProvider:
             "httpStatus": status,
             "stage": "provider_decode",
         }
+        if quota:
+            diagnostic["quota"] = quota
         try:
             data = json.loads(body)
         except (ValueError, RecursionError):
